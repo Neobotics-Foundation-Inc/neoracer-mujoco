@@ -60,8 +60,9 @@ class Uniform:
     draws: ClassVar[Draws] = "uniform"
 
     def __post_init__(self) -> None:
-        if not -math.inf < self.low < self.high < math.inf:
-            raise ValueError(f"a uniform needs finite low < high, not {self}")
+        # The span too: at() multiplies by it.
+        if not (self.low < self.high and math.isfinite(self.high - self.low)):
+            raise ValueError(f"a uniform needs low < high, a finite span, not {self}")
 
     def at[U: Unit](self, unit: U) -> U:
         """The value at unit, uniform in [0, 1): low at 0, toward high at 1."""

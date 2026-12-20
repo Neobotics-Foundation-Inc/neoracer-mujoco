@@ -23,7 +23,8 @@ def test_a_distribution_gives_an_array_what_it_gives_each_unit_draw():
 
 def test_a_distribution_needs_finite_values_in_order():
     """A uniform of one value is not a Uniform: it is a Fixed."""
-    for low, high in [(1.0, 1.0), (1.2, 1.1), (1.0, math.inf), (math.nan, 1.0)]:
+    bad = [(1.0, 1.0), (1.2, 1.1), (1.0, math.inf), (math.nan, 1.0), (-1e308, 1e308)]
+    for low, high in bad:
         with pytest.raises(ValueError, match="uniform"):
             Uniform(low, high)
     for value in (math.inf, math.nan):
