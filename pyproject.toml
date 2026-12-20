@@ -39,7 +39,7 @@ dev = [
 ]
 # Optional: the Warp backend of batch.py (batch_warp.py), MJX on MuJoCo Warp.
 # It runs on a CUDA GPU; install jax[cuda12] or jax[cuda13] for the GPU.
-jax = ["jax>=0.7", "mujoco-mjx==4.1.0", "warp-lang>=1.10", "mujoco-warp==4.1.0"]
+jax = ["jax>=0.7", "mujoco-mjx==4.1.0", "warp-lang>=1.19", "mujoco-warp==4.1.0"]
 # Optional: only needed for the pygame driving demo (examples/pygame_drive/).
 # pygame-ce, not pygame: pygame has no wheels for Python 3.14.
 demo = ["pygame-ce>=2.5.8"]
