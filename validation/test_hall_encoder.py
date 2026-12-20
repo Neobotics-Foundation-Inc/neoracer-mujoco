@@ -10,7 +10,7 @@ from copy import replace
 import pytest
 
 from neoracer_mujoco import assets, hall_encoder, sim
-from neoracer_mujoco.racecar import racecar_neo_v2_params
+from neoracer_mujoco.racecar import params
 from neoracer_mujoco.racecar_core_adapter import MujocoRacecar
 from neoracer_spec import derive_v2
 from neoracer_spec.parts import SOLVER
@@ -140,17 +140,17 @@ def test_the_params_refuse_settings_it_cannot_step_with():
 
 
 def test_the_adapter_reads_the_v2s_encoder_and_lidar():
-    """On the V2, MujocoRacecar with racecar_neo_v2_params scans 1080 slots a
+    """On the V2, MujocoRacecar with the V2's params scans 1080 slots a
     turn, and a program's speed 1, at the start max speed of 0.25, drives the
     car at its steady speed at command 0.25, which the encoder reads within
     3%."""
-    scene = assets.load(assets.V2_CAR)
+    scene = assets.load(V2)
     data = sim.settle(scene.model)
     rc = MujocoRacecar(
         scene,
         data,
         max_steps=round(3.0 / scene.model.opt.timestep),
-        car=racecar_neo_v2_params(),
+        car=params(V2),
     )
     rc.set_start_update(lambda: rc.drive.set_speed_angle(1.0, 0.0), lambda: None)
     rc.go()

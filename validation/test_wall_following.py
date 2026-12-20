@@ -22,6 +22,7 @@ from neoracer_mujoco.control.wall_following import (
     compute_signals,
     step,
 )
+from neoracer_spec.neoracer import NEORACER
 
 DT = 0.02
 """One 50 Hz control step (s)."""
@@ -114,7 +115,7 @@ def test_controller_converges_to_target_distance_on_corridor():
     steer_low, steer_high = model.bind_scalar(car.steer).ctrlrange
     cfg = WallFollowingConfig(follow_side="right")
     state = PDState()
-    racer = racecar.start(racecar.neoracer_params(), scene, data)
+    racer = racecar.start(racecar.params(NEORACER), scene, data)
 
     side_distances = []
     for _ in range(round(3.0 / dt)):

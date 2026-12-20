@@ -232,8 +232,7 @@ def _steering_response(
 
 def _scene(car: RacecarNeoV2) -> Scene:
     """The model of car alone, without the meshes that only show it."""
-    spec = mujoco.MjSpec.from_string(assets.racecar_neo_v2_xml(car))
-    spec.modelfiledir = assets.ASSET_DIR
+    spec = assets.from_car(car)
     assets.delete_visuals(spec)
     return compile_scene(spec)
 

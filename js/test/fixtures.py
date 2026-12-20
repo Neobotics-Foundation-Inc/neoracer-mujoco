@@ -14,7 +14,7 @@ import sys
 
 import mujoco
 
-from neoracer_mujoco import assets, batch, encoder, lidar, sim, speed_loop
+from neoracer_mujoco import assets, batch, encoder, lidar, racecar, sim, speed_loop
 from neoracer_mujoco.command import ControlCommand
 from neoracer_mujoco.racecar_core_adapter import MujocoRacecar
 from neoracer_spec.derive import derive
@@ -81,7 +81,7 @@ def main(out: str) -> None:
         (2.0, 3.0, 0.25),
     ]:
         d = mujoco.MjData(model)
-        drive = MujocoRacecar(scene, d).drive
+        drive = MujocoRacecar(scene, d, racecar.params(NEORACER)).drive
         drive.set_max_speed(max_speed)
         drive.set_speed_angle(speed, angle_cmd)
         commands.append(
@@ -97,12 +97,12 @@ def main(out: str) -> None:
     # A second of set_speed_angle through the adapter, which counts each
     # step after mj_step1.
     rc_data = sim.settle(model)
-    rc = MujocoRacecar(scene, rc_data, max_steps=drive_steps)
+    rc = MujocoRacecar(scene, rc_data, racecar.params(NEORACER), max_steps=drive_steps)
     rc.set_start_update(
         lambda: rc.drive.set_speed_angle(*RACECAR_SPEED_ANGLE), lambda: None
     )
     rc.go()
-    racecar = {
+    adapter_run = {
         "speed": RACECAR_SPEED_ANGLE[0],
         "angle": RACECAR_SPEED_ANGLE[1],
         "steps": drive_steps,
@@ -134,7 +134,7 @@ def main(out: str) -> None:
         "encoder": {"angles": angles, "speeds": speeds},
         "speed_loop": {"commanded": commanded, "throttles": throttles},
         "commands": commands,
-        "racecar": racecar,
+        "racecar": adapter_run,
         "params": dataclasses.asdict(derive(NEORACER)),
     }
     with open(out, "w") as f:

@@ -16,7 +16,7 @@ LiDAR and the speed loop count the step from where it left the car.
 Between two steps, data's sensors read the car at data.time, where after a
 whole mj_step they read it a step earlier.
 
-    car = racecar.start(racecar.neoracer_params(), scene, data)
+    car = racecar.start(racecar.params(NEORACER), scene, data)
     car = racecar.ask(car, SpeedAngle(target=1.5, steer=0.1))
     for _ in range(steps):
         car = racecar.step(scene, data, car)
@@ -25,7 +25,7 @@ start_cars and step_cars do the same for every car of a scene of several
 (assets.compose_cars), each with its own firmware and sensors, around one
 physics step:
 
-    cars = racecar.start_cars([racecar.neoracer_params()] * 2, scene, data)
+    cars = racecar.start_cars([racecar.params(NEORACER)] * 2, scene, data)
     cars = tuple(racecar.ask(car, c) for car, c in zip(cars, commands))
     cars = racecar.step_cars(scene, data, cars)
 
@@ -40,10 +40,10 @@ from typing import assert_never
 import mujoco
 
 from neoracer_spec import derive, derive_v2
+from neoracer_spec.cars import CarSpec
 from neoracer_spec.derive import EncoderParams, LidarParams, SpeedLoopParams
 from neoracer_spec.derive_v2 import HallEncoderParams
-from neoracer_spec.neoracer import NEORACER
-from neoracer_spec.racecar_neo_v2 import RACECAR_NEO_V2, RacecarNeoV2
+from neoracer_spec.racecar_neo_v2 import RacecarNeoV2
 from neoracer_spec.spec import Spec
 
 from . import encoder, hall_encoder, lidar, sim, speed_loop
@@ -129,19 +129,21 @@ class CarParams:
             )
 
 
-def neoracer_params(car: Spec = NEORACER) -> CarParams:
-    """A NeoRacer's LiDAR and its firmware's encoder and speed loop."""
-    p = derive.derive(car)
-    return CarParams(lidar=p.lidar, encoder=p.encoder, speed_loop=p.speed_loop)
-
-
-def racecar_neo_v2_params(car: RacecarNeoV2 = RACECAR_NEO_V2) -> CarParams:
-    """A RACECAR Neo V2's LiDAR, its drive board's encoder and its
-    racecar_core's start max speed."""
-    p = derive_v2.derive(car)
-    return CarParams(
-        lidar=p.lidar, encoder=p.encoder, start_max_speed=p.start_max_speed
-    )
+def params(car: CarSpec) -> CarParams:
+    """What car's racecar_core gives a program: a NeoRacer's LiDAR and its
+    firmware's encoder and speed loop, or a RACECAR Neo V2's LiDAR, its drive
+    board's encoder and its racecar_core's start max speed."""
+    match car:
+        case Spec():
+            p = derive.derive(car)
+            return CarParams(lidar=p.lidar, encoder=p.encoder, speed_loop=p.speed_loop)
+        case RacecarNeoV2():
+            v2 = derive_v2.derive(car)
+            return CarParams(
+                lidar=v2.lidar, encoder=v2.encoder, start_max_speed=v2.start_max_speed
+            )
+        case _:
+            assert_never(car)
 
 
 def start(params: CarParams, scene: Scene, data: mujoco.MjData) -> CarState:

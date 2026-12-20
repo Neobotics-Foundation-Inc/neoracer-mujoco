@@ -18,6 +18,7 @@ import numpy as np
 from examples.wall_follower_vs.vehicle_space_controller import car_geometry
 from neoracer_mujoco import assets, racecar, sim
 from neoracer_mujoco.control import SpeedAngle
+from neoracer_spec.neoracer import NEORACER
 
 
 @dataclass(frozen=True)
@@ -42,7 +43,7 @@ def main() -> None:
     )
 
     data = sim.settle(model)
-    racer = racecar.start(racecar.neoracer_params(), scene, data)
+    racer = racecar.start(racecar.params(NEORACER), scene, data)
     racer = racecar.ask(racer, SpeedAngle(params.speed, car.steer_max_rad))
     timestep = float(model.opt.timestep)
     n_steps = round(params.duration_s / timestep)

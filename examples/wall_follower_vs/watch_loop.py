@@ -25,6 +25,7 @@ from examples.wall_follower_vs.vehicle_space_controller import (
     turn_radius_m,
 )
 from neoracer_mujoco import racecar, sim
+from neoracer_spec.neoracer import NEORACER
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,7 @@ def main() -> None:
     sim.perturb_spawn(model, data, car, np.random.default_rng(args.seed))
 
     d = driver(scene, DenseLidarParams(n_beams=args.n), TRIALS[track].control_hz)
-    racer = racecar.start(racecar.neoracer_params(), scene, data)
+    racer = racecar.start(racecar.params(NEORACER), scene, data)
     state = VsState()
     print(f"[watch_loop] N={args.n} seed={args.seed}. Close the viewer window to stop.")
 

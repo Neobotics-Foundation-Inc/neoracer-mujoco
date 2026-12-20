@@ -45,6 +45,7 @@ from examples.driving import (
     next_drive,
 )
 from neoracer_mujoco import assets, racecar, sensors
+from neoracer_spec.neoracer import NEORACER
 
 SHAPING = Shaping(speed=Rates(toward=2.5, back=2.5), steer=Rates(toward=4.0, back=4.0))
 """The command follows the input both ways at one rate. The steer's is fast, to
@@ -191,7 +192,7 @@ def main(track: str | None) -> None:
     scene = load_scene(track)
     model, car = scene.model, scene.car
     data = mujoco.MjData(model)
-    car_params = racecar.neoracer_params()
+    car_params = racecar.params(NEORACER)
     racer = racecar.start(car_params, scene, data)
     state = Drive()
 

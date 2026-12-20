@@ -38,6 +38,7 @@ from neoracer_mujoco.track_generation import (
     to_mjcf,
     to_spec,
 )
+from neoracer_spec.neoracer import NEORACER
 
 DIFFICULTIES: Mapping[str, Difficulty] = MappingProxyType(
     {"0": 0, "1": 1, "2": 2, "3": 3}
@@ -89,7 +90,7 @@ def drive(seed: int, difficulty: Difficulty) -> None:
         f"{model.ngeom} geoms. Close the viewer window to exit."
     )
 
-    params = racecar.neoracer_params()
+    params = racecar.params(NEORACER)
     racer = racecar.start(params, scene, data)
     state = PDState()
     with mujoco.viewer.launch_passive(model, data) as viewer:

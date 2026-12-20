@@ -12,7 +12,7 @@ Frame: +X forward, +Y left, +Z up. An input and a Drive are in [-1, 1]:
 (contract.actuator_limits).
 
     shaping, drive = Shaping(...), Drive()
-    car = racecar.start(racecar.neoracer_params(), scene, data)
+    car = racecar.start(racecar.params(NEORACER), scene, data)
     drive = next_drive(shaping, drive, inputs, dt)
     car, touched = apply_and_step(scene, data, car, drive, frame_dt(shaping, dt))
 """

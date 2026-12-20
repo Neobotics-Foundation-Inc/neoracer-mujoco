@@ -143,7 +143,7 @@ def main() -> None:
     model, car = scene.model, scene.car
     data = mujoco.MjData(model)
     wheel_radius = contract.wheel_radius(model, car)
-    racer = racecar.start(racecar.neoracer_params(), scene, data)
+    racer = racecar.start(racecar.params(NEORACER), scene, data)
 
     print(f"NeoRacer viewer — mode={args.mode}")
     print(f"  speed={params.speed} m/s  steer_amp={params.steer_amp_rad} rad")

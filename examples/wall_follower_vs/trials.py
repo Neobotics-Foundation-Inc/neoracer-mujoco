@@ -47,6 +47,7 @@ from examples.wall_follower_vs.vehicle_space_controller import (
 )
 from neoracer_mujoco import collision, racecar, sim
 from neoracer_mujoco.scene import Car, Scene
+from neoracer_spec.neoracer import NEORACER
 
 
 @dataclass(frozen=True)
@@ -350,7 +351,7 @@ def run_trial(
     d = driver(scene, lidar, params.control_hz)
     max_ticks = int(params.max_sim_time_s / d.dt)
 
-    racer = racecar.start(racecar.neoracer_params(), scene, data)
+    racer = racecar.start(racecar.params(NEORACER), scene, data)
     state = VsState()
     position = _position(goal, data, car)
     progress = 0.0

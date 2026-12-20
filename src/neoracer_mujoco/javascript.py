@@ -22,7 +22,7 @@ from types import MappingProxyType, ModuleType
 from neoracer_spec import derive, typescript
 from neoracer_spec.neoracer import NEORACER
 
-from . import assets, contract, encoder, export, lidar, sensors, sim
+from . import assets, contract, encoder, lidar, sensors, sim
 
 HEADER = "// Written by python -m neoracer_mujoco.javascript. Do not edit.\n"
 
@@ -69,7 +69,7 @@ def shared() -> str:
 def car() -> str:
     """car.ts: the NeoRacer's MJCF, so a browser bundle needs no file access
     to load the car."""
-    xml = json.dumps(export.car_xml(NEORACER))
+    xml = json.dumps(assets.car_xml(NEORACER))
     return f"{HEADER}export const CAR_XML: string = {xml};\n"
 
 

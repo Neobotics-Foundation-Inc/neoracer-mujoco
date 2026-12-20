@@ -20,7 +20,7 @@ SLOW = at(NEORACER, lambda c: c.battery.voltage).set(chosen(7.4, "a slower car")
 
 def test_a_variant_composes_onto_a_track_with_its_parts():
     track = mujoco.MjSpec.from_file(os.path.join(assets.TRACK_DIR, "loop_corridor.xml"))
-    scene = assets.compose(track, export.spec(SLOW), visuals=False)
+    scene = assets.compose(track, SLOW, visuals=False)
     motor = scene.model.bind_scalar(scene.car.drive)
     volts = SLOW.battery.voltage.value
     np.testing.assert_array_equal(motor.ctrlrange, [-volts, volts])
@@ -29,7 +29,7 @@ def test_a_variant_composes_onto_a_track_with_its_parts():
 def test_a_written_archive_loads_to_the_cars_model(tmp_path):
     export.write(SLOW, tmp_path)
     archived = mujoco.MjSpec.from_zip(str(tmp_path / export.MJZ_NAME)).compile()
-    direct = export.spec(SLOW).compile()
+    direct = assets.from_car(SLOW).compile()
     for field in (
         "body_mass",
         "body_inertia",

@@ -15,6 +15,7 @@ from cases import case
 from examples.driving import Drive, Rates, Shaping, apply_and_step, next_drive
 from neoracer_mujoco import assets, collision, contract, racecar, speed_loop
 from neoracer_mujoco.control import SpeedAngle
+from neoracer_spec.neoracer import NEORACER
 
 LOOP = os.path.join(assets.TRACK_DIR, "loop_corridor.xml")
 
@@ -77,7 +78,7 @@ def test_a_long_frame_is_cut_and_a_negative_one_changes_nothing():
     assert next_drive(SHAPING, drive, Drive(1.0, 1.0), -0.1) == drive
 
 
-CAR = racecar.neoracer_params()
+CAR = racecar.params(NEORACER)
 STOPPED = Drive()
 
 
