@@ -392,7 +392,6 @@ IMU_CAL = _reference(
 DYNAMICS_RUNS = _reference(
     "bags/dynamics", "the ten straight runs' /drive and /odom/integrated"
 )
-SCANS = _reference("bags", "the /scan of every recording")
 RACECARSIM = Source(
     "RacecarSim",
     "the RACECAR Neo V2 car of RacecarSim, the RACECAR Neo simulator in Unity:"

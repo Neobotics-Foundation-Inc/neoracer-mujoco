@@ -23,7 +23,7 @@ from neoracer_spec.neoracer import NEORACER
 from neoracer_spec.racecar_neo_v2 import RACECAR_NEO_V2
 
 TRACK = os.path.join(assets.TRACK_DIR, "loop_corridor.xml")
-CARS = (assets.DEFAULT_CAR, os.path.join(assets.ASSET_DIR, "racecar_neo_v2.xml"))
+CARS = (assets.DEFAULT_CAR, assets.V2_CAR)
 CHANGED = Physics(
     wheel_friction=0.4,
     chassis_mass=1.3,

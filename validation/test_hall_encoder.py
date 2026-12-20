@@ -5,7 +5,6 @@ rc.physics.get_encoder_speed() on the V2.
 """
 
 import math
-import os
 from copy import replace
 
 import pytest
@@ -145,7 +144,7 @@ def test_the_adapter_reads_the_v2s_encoder_and_lidar():
     turn, and a program's speed 1, at the start max speed of 0.25, drives the
     car at its steady speed at command 0.25, which the encoder reads within
     3%."""
-    scene = assets.load(os.path.join(assets.ASSET_DIR, "racecar_neo_v2.xml"))
+    scene = assets.load(assets.V2_CAR)
     data = sim.settle(scene.model)
     rc = MujocoRacecar(
         scene,
