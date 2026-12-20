@@ -15,7 +15,7 @@ import mujoco
 import numpy as np
 
 from . import contract
-from .control.steering import ControlCommand
+from .command import ControlCommand
 from .scene import Car, Scene
 
 SETTLE_TIME = 1.0

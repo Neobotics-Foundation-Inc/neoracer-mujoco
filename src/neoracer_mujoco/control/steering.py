@@ -1,6 +1,6 @@
 """
 Steering and speed shaping shared by the LiDAR controllers
-(track_centering.py, wall_following.py), and the two commands a car takes.
+(track_centering.py, wall_following.py).
 
 Frame: +X forward, +Y left, +Z up.
 Speed (m/s) and throttle in [-1, 1], + = forward. Steer angle (rad), + = left.
@@ -20,26 +20,17 @@ from dataclasses import dataclass
 from neoracer_spec import derive
 from neoracer_spec.neoracer import NEORACER
 
+from ..command import ControlCommand, SpeedAngle
 
-@dataclass(frozen=True)
-class SpeedAngle:
-    """What a program on the car asks for: target, the speed (m/s, + =
-    forward) for the firmware's speed loop to hold, and steer, the steering
-    servo's angle (rad, + = left). racecar.ask gives it to a car."""
-
-    target: float
-    steer: float
-
-
-@dataclass(frozen=True)
-class ControlCommand:
-    """throttle goes to the drive motor (in [-1, 1], + = forward); steer goes
-    to the steering servo (rad, + = left). sim.apply_command writes both. It
-    is the motor's own input, under the speed loop, which a program on the
-    car does not set."""
-
-    throttle: float
-    steer: float
+__all__ = [
+    "ControlCommand",
+    "PDState",
+    "ShapingConfig",
+    "SpeedAngle",
+    "command",
+    "error_rate",
+    "fallback",
+]
 
 
 @dataclass(frozen=True)

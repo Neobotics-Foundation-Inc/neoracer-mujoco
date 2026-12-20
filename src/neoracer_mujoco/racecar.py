@@ -47,7 +47,7 @@ from neoracer_spec.racecar_neo_v2 import RACECAR_NEO_V2, RacecarNeoV2
 from neoracer_spec.spec import Spec
 
 from . import encoder, hall_encoder, lidar, sim, speed_loop
-from .control.steering import ControlCommand, SpeedAngle
+from .command import ControlCommand, SpeedAngle
 from .scene import Car, Scene
 
 
