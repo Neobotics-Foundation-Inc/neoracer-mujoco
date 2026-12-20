@@ -43,6 +43,7 @@ from neoracer_mujoco.control.track_centering import (
     compute_signals,
 )
 from neoracer_mujoco.scene import Scene
+from neoracer_spec.neoracer import NEORACER
 from neoracer_spec.parts import SOLVER
 
 
@@ -135,7 +136,7 @@ def run(params: DemoParams) -> CenteringReport:
     model, car = scene.model, scene.car
     data = _spawn(scene, params)
     dt = model.opt.timestep
-    racer = racecar.start(racecar.neoracer_params(), scene, data)
+    racer = racecar.start(racecar.params(NEORACER), scene, data)
 
     cfg = TrackCenteringConfig()
     state = PDState()
@@ -215,7 +216,7 @@ def run_viewer(params: DemoParams, duration_s: float | None) -> None:
     data = _spawn(scene, params)
     dt = model.opt.timestep
     max_steps = None if duration_s is None else int(duration_s / dt)
-    racer = racecar.start(racecar.neoracer_params(), scene, data)
+    racer = racecar.start(racecar.params(NEORACER), scene, data)
 
     cfg = TrackCenteringConfig()
     state = PDState()

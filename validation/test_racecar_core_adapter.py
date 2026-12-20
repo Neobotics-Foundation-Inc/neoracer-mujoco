@@ -18,12 +18,12 @@ import numpy as np
 import pytest
 
 from neoracer_mujoco import Scene, assets, contract, lidar, sim
-from neoracer_mujoco.racecar import neoracer_params
+from neoracer_mujoco.racecar import params
 from neoracer_mujoco.racecar_core_adapter import MujocoRacecar
 from neoracer_spec.derive import derive
 from neoracer_spec.neoracer import NEORACER
 
-LIDAR = neoracer_params().lidar
+LIDAR = params(NEORACER).lidar
 LOOP = derive(NEORACER).speed_loop
 
 
@@ -55,7 +55,7 @@ def test_drive_writes_clipped_and_scaled_commands(scene):
     limits = contract.actuator_limits(scene.model, scene.car)
     a, b, c = contract.throttle_map(scene.model, scene.car.drive)
     data = mujoco.MjData(scene.model)
-    no_loop = copy.replace(neoracer_params(), speed_loop=None)
+    no_loop = copy.replace(params(NEORACER), speed_loop=None)
     drive = MujocoRacecar(scene, data, car=no_loop).drive
     drive.set_speed_angle(1.0, 0.0)  # a new drive has max_speed 1
     assert _drive_ctrl(scene, data) == pytest.approx(limits.voltage)
@@ -84,7 +84,7 @@ def test_with_a_speed_loop_set_speed_angle_asks_for_a_speed(scene):
     the loop's next tick. stop() asks for 0 and centers the steering."""
     limits = contract.actuator_limits(scene.model, scene.car)
     data = mujoco.MjData(scene.model)
-    drive = MujocoRacecar(scene, data).drive
+    drive = MujocoRacecar(scene, data, params(NEORACER)).drive
     grid = np.linspace(-2.0, 2.0, 17)
     for max_speed in grid:
         drive.set_max_speed(max_speed)
@@ -109,7 +109,7 @@ def test_set_max_speed_without_an_argument_restores_the_start(scene):
     and after. CarParams refuses a start outside [0, 1]."""
     data = mujoco.MjData(scene.model)
     for start in (1.0, 0.25):
-        car = copy.replace(neoracer_params(), start_max_speed=start)
+        car = copy.replace(params(NEORACER), start_max_speed=start)
         drive = MujocoRacecar(scene, data, car=car).drive
         drive.set_speed_angle(1.0, 0.0)
         assert drive.target == pytest.approx(start * LOOP.max_speed), start
@@ -119,7 +119,7 @@ def test_set_max_speed_without_an_argument_restores_the_start(scene):
         assert drive.target == pytest.approx(start * LOOP.max_speed), start
     for start in (2.0, -0.25):
         with pytest.raises(ValueError, match="start_max_speed"):
-            copy.replace(neoracer_params(), start_max_speed=start)
+            copy.replace(params(NEORACER), start_max_speed=start)
 
 
 def test_a_scan_is_clockwise_from_the_front_in_cm(corridor):
@@ -127,7 +127,7 @@ def test_a_scan_is_clockwise_from_the_front_in_cm(corridor):
     front: it reads, in cm, what the rangefinder at that bearing reads in m.
     A lidar_NNN beam points NNN degrees counterclockwise."""
     data = sim.settle(corridor.model)
-    scan = MujocoRacecar(corridor, data).lidar.get_samples()
+    scan = MujocoRacecar(corridor, data, params(NEORACER)).lidar.get_samples()
     for bearing, beam in [
         (0, "lidar_000"),
         (45, "lidar_315"),
@@ -144,10 +144,12 @@ def test_no_return_and_the_blocked_rear_read_zero(scene, corridor):
     """racecar_core uses 0.0 for "no return". The car alone on its floor sees
     nothing, and in the corridor the rear quarter, which the car blocks,
     reads 0.0 too."""
-    alone = MujocoRacecar(scene, sim.settle(scene.model)).lidar
+    alone = MujocoRacecar(scene, sim.settle(scene.model), params(NEORACER)).lidar
     assert len(alone.get_samples()) == alone.get_num_samples() == LIDAR.slots
     assert np.all(alone.get_samples() == 0.0)
-    scan = MujocoRacecar(corridor, sim.settle(corridor.model)).lidar.get_samples()
+    scan = MujocoRacecar(
+        corridor, sim.settle(corridor.model), params(NEORACER)
+    ).lidar.get_samples()
     assert np.all(scan[~lidar.visible(LIDAR)] == 0.0)
     assert np.all(scan[lidar.visible(LIDAR)] > 0.0)
 
@@ -155,7 +157,7 @@ def test_no_return_and_the_blocked_rear_read_zero(scene, corridor):
 def test_go_before_set_start_update_raises(scene):
     """go() without callbacks fails with a clear error and steps nothing."""
     data = mujoco.MjData(scene.model)
-    rc = MujocoRacecar(scene, data, max_steps=5)
+    rc = MujocoRacecar(scene, data, params(NEORACER), max_steps=5)
     with pytest.raises(RuntimeError, match="set_start_update"):
         rc.go()
     assert data.time == 0.0

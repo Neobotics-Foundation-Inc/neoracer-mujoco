@@ -52,6 +52,7 @@ from examples.driving import (
 )
 from neoracer_mujoco import assets, collision, contract, racecar, sensors
 from neoracer_mujoco.scene import Scene
+from neoracer_spec.neoracer import NEORACER
 
 
 @dataclass(frozen=True)
@@ -121,7 +122,7 @@ def drive(scene: Scene, params: ManualDriveParams) -> None:
     window closes or Esc is pressed."""
     model, car = scene.model, scene.car
     data = mujoco.MjData(model)
-    car_params = racecar.neoracer_params()
+    car_params = racecar.params(NEORACER)
     racer = racecar.start(car_params, scene, data)
 
     if not glfw.init():

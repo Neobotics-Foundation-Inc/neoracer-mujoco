@@ -200,17 +200,16 @@ A variant of the NeoRacer is a different `Spec`. The model is derived from the s
 ```python
 from dataclasses import replace
 
-from neoracer_mujoco import export
 from neoracer_spec.provenance import estimated
 
 heavy = replace(
     NEORACER,
     chassis=replace(NEORACER.chassis, mass=estimated(3.5, "with a camera mount")),
 )
-scene = assets.compose(to_spec(track), export.spec(heavy))
+scene = assets.compose(to_spec(track), heavy)
 ```
 
-It is still a `Scene` with a `Car`, so all the code above works on it. `export.write(heavy, folder)` writes its XML, its meshes and an `.mjz` archive, for use outside Python.
+It is still a `Scene` with a `Car`, so all the code above works on it, and `racecar.params(heavy)` gives its firmware's parameters. The RACECAR Neo V2 is a car in the same way: `assets.compose(to_spec(track), RACECAR_NEO_V2)`. `export.write(heavy, folder)` writes its XML, its meshes and an `.mjz` archive, for use outside Python.
 
 ## Several cars on one track
 
@@ -244,7 +243,7 @@ from neoracer_mujoco import racecar
 from neoracer_mujoco.command import SpeedAngle
 
 data = sim.settle(scene.model)
-cars = racecar.start_cars([racecar.neoracer_params()] * 3, scene, data)
+cars = racecar.start_cars([racecar.params(NEORACER)] * 3, scene, data)
 cars = [racecar.ask(car, SpeedAngle(target=1.0, steer=0.0)) for car in cars]
 for _ in range(1000):
     cars = racecar.step_cars(scene, data, cars)

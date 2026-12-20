@@ -8,9 +8,19 @@ module uses the repo's assets/ instead.
 
 The NeoRacer's and the RACECAR Neo V2's XMLs in assets/ are templates: they
 hold none of the numbers that the cars' specs give (neoracer_spec), and
-compile only after read_xml adds them. Load a car with load, compose or
-from_file, not with mujoco.MjSpec.from_file. python -m
+compile only after car_xml adds them. Load a car with load, compose,
+from_car or from_file, not with mujoco.MjSpec.from_file. python -m
 neoracer_mujoco.write_car writes the complete XMLs, for other MuJoCo tools.
+
+A car is named by its spec (neoracer_spec.cars.CarSpec), and a variant of a
+car is a variant of its spec:
+
+    scene = compose(track, RACECAR_NEO_V2)
+    slow = at(NEORACER, lambda c: c.battery.voltage).set(chosen(7.4, "slower"))
+    scene = compose(track, slow)
+
+load, compose and Entry also take the path of a car's XML, or a car's
+MjSpec, for a car that has no spec.
 """
 
 import glob
@@ -21,11 +31,13 @@ import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib import resources
+from typing import assert_never
 
 import mujoco
 import numpy as np
 
 from neoracer_spec import derive_v2, mjcf
+from neoracer_spec.cars import CarSpec
 from neoracer_spec.derive import derive
 from neoracer_spec.neoracer import NEORACER
 from neoracer_spec.racecar_neo_v2 import RACECAR_NEO_V2, RacecarNeoV2
@@ -71,49 +83,55 @@ def tracks() -> list[str]:
     return sorted(glob.glob(os.path.join(TRACK_DIR, "*.xml")))
 
 
+type CarSource = CarSpec | str | os.PathLike[str] | mujoco.MjSpec
+"""A car to load: its spec, the path of a car XML, or a car's MjSpec."""
+
+
+def car_xml(car: CarSpec) -> str:
+    """The MJCF of car: its template in assets/ with the numbers of car."""
+    match car:
+        case Spec():
+            return mjcf.car_xml(derive(car).model, _read(DEFAULT_CAR))
+        case RacecarNeoV2():
+            return mjcf.racecar_neo_v2_xml(derive_v2.model(car), _read(V2_CAR))
+        case _:
+            assert_never(car)
+
+
+def from_car(car: CarSpec) -> mujoco.MjSpec:
+    """The MjSpec of car. Its meshes are read from assets/."""
+    spec = mujoco.MjSpec.from_string(car_xml(car))
+    spec.modelfiledir = ASSET_DIR
+    return spec
+
+
 def read_xml(path: str | os.PathLike[str]) -> str:
-    """The MJCF of the XML at path: the file's text, with the numbers of the
-    car's spec added if it is the NeoRacer's or the RACECAR Neo V2's
-    template in assets/."""
-    completed = _completed(path)
-    return _read(path) if completed is None else completed
+    """The MJCF of the XML at path: the file's text, or car_xml of the car
+    whose template in assets/ it is."""
+    car = _template(path)
+    return _read(path) if car is None else car_xml(car)
 
 
 def from_file(path: str | os.PathLike[str] = DEFAULT_CAR) -> mujoco.MjSpec:
     """The MjSpec of the XML at path. A car's template in assets/ gets the
-    numbers of its spec (read_xml); MuJoCo reads any other XML as
+    numbers of its spec (from_car); MuJoCo reads any other XML as
     MjSpec.from_file does, with the files that it includes."""
-    completed = _completed(path)
-    if completed is None:
-        return mujoco.MjSpec.from_file(str(path))
-    spec = mujoco.MjSpec.from_string(completed)
-    spec.modelfiledir = os.path.dirname(os.path.abspath(path))
-    return spec
+    car = _template(path)
+    return mujoco.MjSpec.from_file(str(path)) if car is None else from_car(car)
 
 
-def _completed(path: str | os.PathLike[str]) -> str | None:
-    """The car's template at path with the numbers of its spec, or None if
-    path is not a template in assets/."""
+def _template(path: str | os.PathLike[str]) -> CarSpec | None:
+    """The car whose template in assets/ is at path, or None if path is
+    another XML."""
     if os.path.realpath(os.path.dirname(path)) != os.path.realpath(ASSET_DIR):
         return None
     match os.path.basename(path):
         case "neoracer.xml":
-            return neoracer_xml(NEORACER)
+            return NEORACER
         case "racecar_neo_v2.xml":
-            return racecar_neo_v2_xml(RACECAR_NEO_V2)
+            return RACECAR_NEO_V2
         case _:
             return None
-
-
-def neoracer_xml(car: Spec) -> str:
-    """The MJCF of a NeoRacer: assets/neoracer.xml with the numbers of car."""
-    return mjcf.car_xml(derive(car).model, _read(DEFAULT_CAR))
-
-
-def racecar_neo_v2_xml(car: RacecarNeoV2) -> str:
-    """The MJCF of a RACECAR Neo V2: assets/racecar_neo_v2.xml with the
-    numbers of car."""
-    return mjcf.racecar_neo_v2_xml(derive_v2.model(car), _read(V2_CAR))
 
 
 def _read(path: str | os.PathLike[str]) -> str:
@@ -121,21 +139,30 @@ def _read(path: str | os.PathLike[str]) -> str:
         return f.read()
 
 
-def load(path: str | os.PathLike[str] = DEFAULT_CAR) -> Scene:
-    """Compile a car XML into a Scene. Defaults to assets/neoracer.xml."""
-    return compile_scene(from_file(path))
+def load(car: CarSource = NEORACER) -> Scene:
+    """The Scene of the car alone, the NeoRacer by default."""
+    return compile_scene(_mjspec(car))
+
+
+def _mjspec(car: CarSource) -> mujoco.MjSpec:
+    """An MjSpec of car that the caller may change."""
+    match car:
+        case mujoco.MjSpec():
+            return car.copy()
+        case Spec() | RacecarNeoV2():
+            return from_car(car)
+        case _:
+            return from_file(car)
 
 
 def compose(
     track: mujoco.MjSpec,
-    car: str | os.PathLike[str] | mujoco.MjSpec = DEFAULT_CAR,
+    car: CarSource = NEORACER,
     visuals: bool = True,
 ) -> Scene:
     """Compile the track with the car attached at the track's start
-    (attach_car), the names of its elements behind CAR_PREFIX. The car is a
-    car XML's path or a car's MjSpec, such as export.spec(car) for a variant.
-    Neither track nor a car's MjSpec is changed: the car is attached from
-    copies.
+    (attach_car), the names of its elements behind CAR_PREFIX. Neither track
+    nor a car's MjSpec is changed: the car is attached from copies.
 
     Only the car body is attached, so the track keeps its own floor, and
     the track XML never names the car file. The scene takes the car's
@@ -165,8 +192,8 @@ class Entry:
     heading: float = 0.0
     """Which way the car faces (rad), turned about +Z from the start's +X,
     + to the left."""
-    car: str | os.PathLike[str] | mujoco.MjSpec = DEFAULT_CAR
-    """A car XML's path or a car's MjSpec, as compose takes."""
+    car: CarSource = NEORACER
+    """The car, as compose takes it."""
 
 
 def compose_cars(
@@ -190,7 +217,7 @@ def compose_cars(
 
 def attach_car(
     spec: mujoco.MjSpec,
-    car: str | os.PathLike[str] | mujoco.MjSpec = DEFAULT_CAR,
+    car: CarSource = NEORACER,
     prefix: str = CAR_PREFIX,
     offset: tuple[float, float] = (0.0, 0.0),
     heading: float = 0.0,
@@ -204,7 +231,7 @@ def attach_car(
     world body, as the car's free joint must. A car's MjSpec is not changed:
     the car is attached from a copy. spec takes the car's <option>, and
     visuals is as for compose."""
-    car = car.copy() if isinstance(car, mujoco.MjSpec) else from_file(car)
+    car = _mjspec(car)
     spec.option = car.option
     start = spec.site(START_SITE)
     if start is not None and start.parent != spec.worldbody:

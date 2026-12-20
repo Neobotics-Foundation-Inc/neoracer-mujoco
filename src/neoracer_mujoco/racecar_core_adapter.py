@@ -13,8 +13,8 @@ MujocoRacecar. MujocoRacecar is the equivalent of create_racecar(): it
 connects the other parts and runs the start/update/update_slow loop in go().
 The car's firmware and sensors run in racecar.py, and the parts read and
 command the car there. racecar.CarParams says which car's LiDAR, encoder and
-speed loop it has: racecar.neoracer_params() gives a NeoRacer's, the
-default, and racecar.racecar_neo_v2_params() a V2's.
+speed loop it has: racecar.params gives them from the spec of the scene's
+car.
 Physics has only the encoder's speed. This module has no camera, led, nav,
 slam, telemetry or vision, because MuJoCo has no backend for them yet.
 
@@ -230,9 +230,6 @@ class Program:
     """None if the script has no slow update."""
 
 
-_NEORACER = racecar.neoracer_params()
-
-
 class MujocoRacecar:
     """racecar_core.Racecar backend over MuJoCo.
 
@@ -255,18 +252,17 @@ class MujocoRacecar:
     so a test can run a fixed number of steps. Controller code does not see
     this argument.
 
-    car: the car's LiDAR, encoder, start max speed and speed loop, the
-    NeoRacer's by default. For another car, pass its params with its scene, such as
-    racecar_neo_v2_params().
+    car: the LiDAR, encoder, start max speed and speed loop of the scene's
+    car: racecar.params of the spec that the scene was made from.
     """
 
     def __init__(
         self,
         scene: Scene,
         data: mujoco.MjData,
+        car: racecar.CarParams,
         max_steps: int | None = None,
         held_buttons: Iterable[MujocoController.Button] = (MujocoController.Button.RB,),
-        car: racecar.CarParams = _NEORACER,
     ):
         self._car = _Car(scene, data, racecar.start(car, scene, data))
         self.drive = MujocoDrive(self._car, car.start_max_speed)

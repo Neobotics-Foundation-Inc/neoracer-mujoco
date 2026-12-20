@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from examples import run_racecar_core
+from neoracer_spec.racecar_neo_v2 import RACECAR_NEO_V2
 
 _REPO = Path(__file__).resolve().parent.parent
 _EXAMPLES_DIR = _REPO / "examples"
@@ -53,12 +54,12 @@ def test_run_controller_runs_the_wall_follower_and_cleans_up(capsys, monkeypatch
 
 
 def test_run_controller_runs_the_wall_follower_on_the_v2(monkeypatch):
-    """With car="racecar_neo_v2", the wall follower drives the RACECAR Neo V2
+    """With car=RACECAR_NEO_V2, the wall follower drives the RACECAR Neo V2
     forward, on its own LiDAR and encoder."""
     monkeypatch.delitem(sys.modules, "racecar_core", raising=False)
     monkeypatch.delitem(sys.modules, "control", raising=False)
     dx = run_racecar_core.run_controller(
-        str(_CANONICAL_DIR / "wall_follower.py"), steps=300, car="racecar_neo_v2"
+        str(_CANONICAL_DIR / "wall_follower.py"), steps=300, car=RACECAR_NEO_V2
     )
     assert dx > 0.1, f"expected forward progress, got dx={dx:.3f} m"
 

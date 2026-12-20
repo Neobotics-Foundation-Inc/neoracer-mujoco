@@ -12,9 +12,8 @@ import numpy as np
 import pytest
 from cases import case
 
-from neoracer_mujoco import Scene, assets, batch, encoder, load, sim
+from neoracer_mujoco import Scene, assets, batch, encoder, load, racecar, sim
 from neoracer_mujoco.control.steering import ControlCommand
-from neoracer_mujoco.racecar import neoracer_params
 from neoracer_mujoco.racecar_core_adapter import MujocoRacecar
 from neoracer_spec.derive import EncoderParams, derive
 from neoracer_spec.neoracer import NEORACER
@@ -25,7 +24,7 @@ PARAMS = derive(NEORACER).encoder
 DT = SOLVER.timestep
 """The car's physics step (s)."""
 
-HELD_THROTTLE = copy.replace(neoracer_params(), speed_loop=None)
+HELD_THROTTLE = copy.replace(racecar.params(NEORACER), speed_loop=None)
 """A NeoRacer without its firmware's speed loop, so that a test can hold the
 throttle at a value of its own."""
 
@@ -76,7 +75,9 @@ def test_the_adapter_reads_the_car_speed():
     scene = load()
     model, car = scene.model, scene.car
     data = sim.settle(model)
-    rc = MujocoRacecar(scene, data, max_steps=round(1.5 / model.opt.timestep))
+    rc = MujocoRacecar(
+        scene, data, racecar.params(NEORACER), max_steps=round(1.5 / model.opt.timestep)
+    )
     rc.set_start_update(lambda: rc.drive.set_speed_angle(0.5, 0.0), lambda: None)
     rc.go()
     ground = float(data.bind_scalar(car.sensors.imu_linvel).data[0])  # m/s

@@ -31,8 +31,7 @@ def model_run(car: RacecarNeoV2, steering: float) -> fit.Run:
     """A run of car's model as the car's recorder would write it: a speed
     command of 0.25, a steering command after 0.8 s, and the gyro's reading
     at every physics step."""
-    spec = mujoco.MjSpec.from_string(assets.racecar_neo_v2_xml(car))
-    spec.modelfiledir = assets.ASSET_DIR
+    spec = assets.from_car(car)
     assets.delete_visuals(spec)
     scene = compile_scene(spec)
     model, data = scene.model, sim.settle(scene.model)
@@ -102,8 +101,7 @@ def straight_run(car: RacecarNeoV2, command: float) -> fit.Run:
     """A straight run of car's model as the car's recorder would write it:
     the speed command for 2 s, then command 0, and the encoder's speed
     every 0.02 s."""
-    spec = mujoco.MjSpec.from_string(assets.racecar_neo_v2_xml(car))
-    spec.modelfiledir = assets.ASSET_DIR
+    spec = assets.from_car(car)
     assets.delete_visuals(spec)
     scene = compile_scene(spec)
     model, data = scene.model, sim.settle(scene.model)

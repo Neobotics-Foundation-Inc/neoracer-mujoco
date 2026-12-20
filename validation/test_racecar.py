@@ -11,11 +11,12 @@ from scenes import two_cars
 
 from neoracer_mujoco import assets, racecar, sim
 from neoracer_mujoco.control import SpeedAngle
+from neoracer_spec.neoracer import NEORACER
 
 LOOP = os.path.join(assets.TRACK_DIR, "loop_corridor.xml")
 ASKS = (SpeedAngle(target=1.5, steer=0.05), SpeedAngle(target=0.8, steer=-0.05))
 """What the two cars' programs ask for: speeds and steering of their own."""
-PARAMS = racecar.neoracer_params()
+PARAMS = racecar.params(NEORACER)
 
 
 def test_each_car_drives_as_it_drives_alone():

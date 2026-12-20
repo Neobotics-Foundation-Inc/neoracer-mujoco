@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 from cases import case
 
-from neoracer_mujoco import contract, load, sim, speed_loop
+from neoracer_mujoco import contract, load, racecar, sim, speed_loop
 from neoracer_mujoco.racecar_core_adapter import MujocoRacecar
 from neoracer_spec.derive import (
     SPEED_LOOP_NONNEGATIVE,
@@ -259,7 +259,7 @@ def test_the_car_holds_the_speed_that_a_program_asks_for():
             scene = load()
             data = sim.settle(scene.model)
             steps = round(3.0 / scene.model.opt.timestep)
-            rc = MujocoRacecar(scene, data, max_steps=steps)
+            rc = MujocoRacecar(scene, data, racecar.params(NEORACER), max_steps=steps)
             drive = rc.drive
             rc.set_start_update(
                 lambda s=speed, d=drive: d.set_speed_angle(s, 0.0), lambda: None

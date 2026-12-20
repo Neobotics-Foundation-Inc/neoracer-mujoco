@@ -44,10 +44,13 @@ from typing import Literal, assert_never, get_args
 import mujoco
 
 from neoracer_mujoco import assets, sim
-from neoracer_mujoco.racecar import CarParams, neoracer_params, racecar_neo_v2_params
+from neoracer_mujoco.racecar import params
 from neoracer_mujoco.racecar_core_adapter import MujocoRacecar
 from neoracer_mujoco.scene import Scene
+from neoracer_spec.cars import CarSpec
+from neoracer_spec.neoracer import NEORACER
 from neoracer_spec.parts import SOLVER
+from neoracer_spec.racecar_neo_v2 import RACECAR_NEO_V2
 
 type CarName = Literal["neoracer", "racecar_neo_v2"]
 
@@ -58,47 +61,28 @@ a longer run, the car leaves the far end of the corridor, and the LiDAR then
 measures nothing. For a longer run on a bigger track, pass --steps."""
 
 
-def load_scene(car: CarName = "neoracer") -> Scene:
+def load_scene(car: CarSpec = NEORACER) -> Scene:
     """The car at the center of the corridor in assets/tracks/straight_corridor.xml.
     The side LiDAR beams of a wall follower then measure the walls."""
     return assets.compose(
         mujoco.MjSpec.from_file(
             os.path.join(assets.TRACK_DIR, "straight_corridor.xml")
         ),
-        car=_car_xml(car),
+        car,
     )
 
 
-def _car_xml(car: CarName) -> str:
-    match car:
-        case "neoracer":
-            return assets.DEFAULT_CAR
-        case "racecar_neo_v2":
-            return assets.V2_CAR
-        case _:
-            assert_never(car)
-
-
 def build_racecar(
-    scene: Scene, steps: int, car: CarName = "neoracer"
+    scene: Scene, steps: int, car: CarSpec = NEORACER
 ) -> tuple[mujoco.MjData, MujocoRacecar]:
-    """Settle the car in scene, and make a MujocoRacecar that stops after steps.
+    """Settle car in scene, its scene, and make a MujocoRacecar that stops
+    after steps.
 
     The MujocoRacecar holds the RB button down by default. A controller that
     drives only while RB is held, like the wall follower, then drives at once.
     """
     data = sim.settle(scene.model)
-    return data, MujocoRacecar(scene, data, max_steps=steps, car=_car_params(car))
-
-
-def _car_params(car: CarName) -> CarParams:
-    match car:
-        case "neoracer":
-            return neoracer_params()
-        case "racecar_neo_v2":
-            return racecar_neo_v2_params()
-        case _:
-            assert_never(car)
+    return data, MujocoRacecar(scene, data, params(car), max_steps=steps)
 
 
 def _sim_time(rc: MujocoRacecar) -> types.ModuleType:
@@ -185,7 +169,7 @@ def controller_imports(rc: MujocoRacecar, controller_dir: Path) -> Generator[Non
 
 
 def run_controller(
-    controller_path: str, steps: int = DEFAULT_STEPS, car: CarName = "neoracer"
+    controller_path: str, steps: int = DEFAULT_STEPS, car: CarSpec = NEORACER
 ) -> float:
     """Run the controller file at controller_path for steps physics steps,
     on car.
@@ -236,9 +220,19 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        run_controller(args.controller, args.steps, args.car)
+        run_controller(args.controller, args.steps, _car(args.car))
     except (FileNotFoundError, ValueError) as exc:
         sys.exit(f"error: {exc}")
+
+
+def _car(name: CarName) -> CarSpec:
+    match name:
+        case "neoracer":
+            return NEORACER
+        case "racecar_neo_v2":
+            return RACECAR_NEO_V2
+        case _:
+            assert_never(name)
 
 
 if __name__ == "__main__":
