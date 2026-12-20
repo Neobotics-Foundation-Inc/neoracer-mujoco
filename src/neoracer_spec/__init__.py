@@ -10,6 +10,8 @@ Python with numpy, no MuJoCo, so any program can read the car.
       derive.derive     the simulators' parameters (DerivedParams): the
                         MuJoCo model's numbers (ModelParams), the LiDAR's
                         scan, the encoder's filter, full lock
+    distribution        the distribution of a number: Fixed, or Uniform in a
+                        range, each a pure function of a unit draw
     mjcf.car_xml        ModelParams written into the car's XML
     parts               the parts that both cars' models have, such as the
                         LiDAR's beams, the springs and the servo, and the

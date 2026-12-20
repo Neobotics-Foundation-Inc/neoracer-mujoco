@@ -17,7 +17,7 @@ different cars (see physics.py). You choose the backend:
 Both have the same methods (the Batch protocol):
 
     sim = CpuBatch(scene, nbatch=64, nthread=4)
-    initial = sim.initial([data] * 64, [scene] * 64, [Physics()] * 64)  # per row
+    initial = sim.initial([data] * 64, [scene] * 64, [NOMINAL] * 64)  # per row
     ctrl = command(scene.model, scene.car, throttle, steer)  # (64, nu)
     state, sensordata = sim.step(initial, ctrl, nstep=17)  # (64, 17, nsensordata)
     zaxis = read(scene.model, sensordata[:, -1], scene.car.truth.zaxis)  # (64, 3)
@@ -62,7 +62,7 @@ from neoracer_spec.derive import SpeedLoopParams
 
 from . import contract, sensors, speed_loop
 from .contract import Array
-from .physics import Physics, ScenePhysics, apply_physics, field, field_rows
+from .physics import NOMINAL, ScenePhysics, apply_physics, field, field_rows
 from .scene import Car, Scene
 from .sensors import SensorReadings
 
@@ -160,7 +160,7 @@ class CpuBatch:
         for scene, p in zip(scenes, physics, strict=True):
             if (id(scene), p) not in models:
                 model = scene.model
-                if p != Physics():
+                if p != NOMINAL:
                     model = copy.deepcopy(scene.model)
                     apply_physics(model, scene, p)
                 models[id(scene), p] = model

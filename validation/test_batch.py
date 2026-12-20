@@ -10,7 +10,7 @@ so its rows carry their command history from call to call.
 import copy
 import os
 from collections.abc import Sequence
-from dataclasses import fields
+from dataclasses import fields, replace
 
 import mujoco
 import numpy as np
@@ -31,10 +31,11 @@ from neoracer_mujoco.track_generation import (
     to_spec,
 )
 from neoracer_spec.derive import derive
+from neoracer_spec.distribution import Uniform
 from neoracer_spec.neoracer import NEORACER
 
 NBATCH, NSTEP, CALLS = 6, 17, 8
-NOMINAL = [Physics()]
+NOMINAL = [physics.NOMINAL]
 """A list to multiply by nbatch: the car of the XML in every row."""
 V2 = os.path.join(assets.ASSET_DIR, "racecar_neo_v2.xml")
 
@@ -67,7 +68,10 @@ def _batch_run(scene: Scene, nthread: int) -> np.ndarray:
 
 
 def _stepped(
-    scene: Scene, row_physics: Physics, start: mujoco.MjData, commands: np.ndarray
+    scene: Scene,
+    row_physics: Physics[float],
+    start: mujoco.MjData,
+    commands: np.ndarray,
 ) -> np.ndarray:
     """The sensordata of a DataBatch whose MjData starts from start and steps
     on scene with row_physics, NSTEP steps for each (throttle, steer) of
@@ -83,14 +87,14 @@ def _stepped(
     return np.array(out)
 
 
-def _random_physics(nbatch: int, seed: int) -> list[Physics]:
+def _random_physics(nbatch: int, seed: int) -> list[Physics[float]]:
     """nbatch draws from wide ranges of every factor."""
-    ranges = physics.PhysicsRanges(
-        wheel_friction=physics.Range(0.2, 1.2),
-        chassis_mass=physics.Range(0.7, 1.5),
-        motor_torque=physics.Range(0.5, 1.5),
-        steer_stiffness=physics.Range(0.5, 2.0),
-        lidar_rate=physics.Range(0.8, 1.25),
+    ranges = Physics(
+        wheel_friction=Uniform(0.2, 1.2),
+        chassis_mass=Uniform(0.7, 1.5),
+        motor_torque=Uniform(0.5, 1.5),
+        steer_stiffness=Uniform(0.5, 2.0),
+        lidar_rate=Uniform(0.8, 1.25),
     )
     rng = np.random.default_rng(seed)
     return [physics.sample(ranges, rng) for _ in range(nbatch)]
@@ -242,7 +246,7 @@ def test_reset_gives_the_done_rows_the_state_and_physics_of_initial():
     scene = tracks[0]
     sim_batch = batch.CpuBatch(scene, 4, nthread=0)
     datas = [sim.settle(scene.model)] * 4
-    slippery = [Physics(wheel_friction=0.2)] * 4
+    slippery = [replace(physics.NOMINAL, wheel_friction=0.2)] * 4
     start = sim_batch.initial(datas, [scene] * 4, slippery)
     ctrl = batch.command(scene.model, scene.car, np.full(4, 0.3), np.zeros(4))
     state, _ = sim_batch.step(start, ctrl, NSTEP)

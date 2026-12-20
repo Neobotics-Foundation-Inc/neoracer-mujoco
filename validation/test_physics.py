@@ -1,13 +1,14 @@
 """
 Laws for physics.py: on the NeoRacer and on the RACECAR Neo V2, apply_physics
 gives the model that compiling the changed car would give, whatever the model
-held before, Physics() changes nothing, and FIELDS lists everything it
+held before, NOMINAL changes nothing, and FIELDS lists everything it
 changes; and the wheel friction factor changes how much the wheels slip.
 """
 
 import copy
 import math
 import os
+from dataclasses import replace
 
 import mujoco
 import numpy as np
@@ -16,9 +17,10 @@ from scenes import two_cars
 
 from neoracer_mujoco import Scene, assets, batch, contract, physics, sensors, sim
 from neoracer_mujoco.control.steering import ControlCommand
-from neoracer_mujoco.physics import Physics, PhysicsRanges, Range, ScenePhysics
+from neoracer_mujoco.physics import NOMINAL, NOMINAL_RANGES, Physics, ScenePhysics
 from neoracer_mujoco.scene import Car, compile_scene
 from neoracer_spec import derive, derive_v2
+from neoracer_spec.distribution import Fixed, Uniform
 from neoracer_spec.neoracer import NEORACER
 from neoracer_spec.racecar_neo_v2 import RACECAR_NEO_V2
 
@@ -110,7 +112,7 @@ def test_applying_physics_again_does_not_compound():
 def test_the_nominal_physics_changes_no_field():
     for car_path in CARS:
         scene = _scene(car_path)
-        model = _applied(scene, Physics())
+        model = _applied(scene, NOMINAL)
         for name in physics.FIELDS:
             np.testing.assert_array_equal(
                 physics.field(model, name),
@@ -124,7 +126,7 @@ def test_each_car_takes_its_own_physics():
     parameters that its physics gives every car, and one Physics gives the
     tuple of it for each car. A tuple without one for each car is refused."""
     scene = two_cars()
-    mixed = _applied(scene, (CHANGED, Physics()))
+    mixed = _applied(scene, (CHANGED, NOMINAL))
     for car, reference in zip(scene.cars, (_applied(scene, CHANGED), scene.model)):
         for name, value in _car_fields(mixed, car).items():
             np.testing.assert_array_equal(
@@ -190,7 +192,7 @@ def test_a_faster_lidar_shows_its_scans_sooner():
         scene = _scene(car_path)
         dt = scene.model.opt.timestep
         for rate in (0.8, 1.25):
-            model = _applied(scene, Physics(lidar_rate=rate))
+            model = _applied(scene, replace(NOMINAL, lidar_rate=rate))
             front = batch.read(model, _drive(model, scene), scene.car.sensors.lidar_000)
             shown = np.flatnonzero(np.diff(front[:, 0]) != 0.0)
             gaps = np.diff(shown) * dt  # s
@@ -208,7 +210,9 @@ def test_less_wheel_friction_means_more_slip():
     scene = _scene()
     slips = []
     for friction in (0.05, 0.1, 0.2):
-        model = _applied(scene, Physics(wheel_friction=friction, motor_torque=3.0))
+        model = _applied(
+            scene, replace(NOMINAL, wheel_friction=friction, motor_torque=3.0)
+        )
         data = sim.settle(model)
         sim.apply_command(scene.car, data, ControlCommand(throttle=1.0, steer=0.0))
         for _ in range(round(0.5 / model.opt.timestep)):
@@ -220,52 +224,50 @@ def test_less_wheel_friction_means_more_slip():
     assert slips[0] > slips[1] > slips[2] > 0
 
 
-def test_sample_draws_each_factor_from_its_range():
-    ranges = PhysicsRanges(
-        wheel_friction=Range(0.3, 0.6),
-        chassis_mass=Range(0.9, 1.1),
-        motor_torque=Range(0.5, 0.5),
+def test_sample_draws_each_factor_from_its_distribution():
+    """sample draws the factors in the order of the fields, each as numpy
+    draws a uniform, and a fixed factor takes no draw: so ranges that fix
+    every factor leave the generator as it was, and adding physics
+    randomization with no ranges changes no other random draw."""
+    ranges = replace(
+        NOMINAL_RANGES,
+        wheel_friction=Uniform(0.3, 0.6),
+        chassis_mass=Uniform(0.9, 1.1),
+        motor_torque=Fixed(0.5),
     )
-    rng = np.random.default_rng(0)
-    for _ in range(200):
-        p = physics.sample(ranges, rng)
-        assert 0.3 <= p.wheel_friction <= 0.6
-        assert 0.9 <= p.chassis_mass <= 1.1
-        assert p.motor_torque == 0.5
-        assert p.steer_stiffness == 1.0
-
-
-def test_a_range_needs_0_below_low_below_high():
-    for low, high in [
-        (0.0, 1.0),
-        (-0.5, 1.0),
-        (1.2, 1.1),
-        (1.0, math.inf),
-        (math.nan, 1.0),
-    ]:
-        with pytest.raises(ValueError, match="range"):
-            Range(low, high)
-
-
-def test_a_range_of_one_value_takes_no_draw():
-    """Sampling the default ranges leaves the generator as it was, so adding
-    physics randomization with no ranges changes no other random draw."""
-    rng = np.random.default_rng(0)
-    assert physics.sample(PhysicsRanges(), rng) == Physics()
-    assert rng.uniform() == np.random.default_rng(0).uniform()
+    rng, expected = np.random.default_rng(0), np.random.default_rng(0)
+    for _ in range(20):
+        assert physics.sample(ranges, rng) == replace(
+            NOMINAL,
+            wheel_friction=expected.uniform(0.3, 0.6),
+            chassis_mass=expected.uniform(0.9, 1.1),
+            motor_torque=0.5,
+        )
+    assert physics.sample(NOMINAL_RANGES, rng) == NOMINAL
+    assert rng.uniform() == expected.uniform()
 
 
 def test_a_physics_factor_must_be_finite_and_positive():
-    for bad in (0.0, -1.0, math.inf, math.nan):
+    """Whether the factor is a number or a distribution that can give one."""
+    bad = (
+        0.0,
+        -1.0,
+        math.inf,
+        math.nan,
+        Fixed(0.0),
+        Uniform(0.0, 1.0),
+        Uniform(-0.5, 1.0),
+    )
+    for factor in bad:
         with pytest.raises(ValueError, match="chassis_mass"):
-            Physics(chassis_mass=bad)
+            replace(NOMINAL, chassis_mass=factor)
 
 
 def test_field_rows_gives_each_row_its_physics():
     """field_rows computes each different Physics once, and row i holds the
     fields of physics[i], in order."""
     scene = _scene()
-    a, b = Physics(), CHANGED
+    a, b = NOMINAL, CHANGED
     rows = physics.field_rows(scene, [a, b, a, b, b])
     models = {a: _applied(scene, a), b: _applied(scene, b)}
     for name in physics.FIELDS:
