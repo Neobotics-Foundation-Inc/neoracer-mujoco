@@ -54,7 +54,7 @@ The V2's firmware holds a speed, so its throttle is a speed command. At 0 the ca
 import os
 
 from neoracer_mujoco import assets, lidar, sim
-from neoracer_mujoco.control.steering import ControlCommand
+from neoracer_mujoco.command import ControlCommand
 from neoracer_spec import derive_v2
 from neoracer_spec.racecar_neo_v2 import RACECAR_NEO_V2
 
@@ -101,7 +101,7 @@ data.bind_scalar(scene.car.steer).ctrl = 0.2  # rad, + = left
 import mujoco
 
 from neoracer_mujoco import load, read, sim
-from neoracer_mujoco.control.steering import ControlCommand
+from neoracer_mujoco.command import ControlCommand
 
 scene = load()
 data = sim.settle(scene.model)  # the car at rest on the floor
@@ -241,7 +241,7 @@ Each `Car` holds its own parts, so every function that takes a `Car`, as `sim.ap
 
 ```python
 from neoracer_mujoco import racecar
-from neoracer_mujoco.control import SpeedAngle
+from neoracer_mujoco.command import SpeedAngle
 
 data = sim.settle(scene.model)
 cars = racecar.start_cars([racecar.neoracer_params()] * 3, scene, data)

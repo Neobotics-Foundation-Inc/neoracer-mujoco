@@ -15,7 +15,7 @@ import sys
 import mujoco
 
 from neoracer_mujoco import assets, batch, encoder, lidar, sim, speed_loop
-from neoracer_mujoco.control.steering import ControlCommand
+from neoracer_mujoco.command import ControlCommand
 from neoracer_mujoco.racecar_core_adapter import MujocoRacecar
 from neoracer_spec.derive import derive
 from neoracer_spec.neoracer import NEORACER

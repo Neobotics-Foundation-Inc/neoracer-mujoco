@@ -4,8 +4,9 @@ Each controller module has a frozen config, a pure compute_signals() and a
 pure step(config, state, readings, dt) -> (state, command).
 """
 
+from ..command import ControlCommand, SpeedAngle
 from . import track_centering, wall_following
-from .steering import ControlCommand, PDState, ShapingConfig, SpeedAngle
+from .steering import PDState, ShapingConfig
 
 __all__ = [
     "ControlCommand",

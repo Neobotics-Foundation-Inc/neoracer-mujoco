@@ -27,7 +27,7 @@ from neoracer_spec import derive_v2
 from neoracer_spec.racecar_neo_v2 import RACECAR_NEO_V2, RacecarNeoV2
 
 from . import assets, sim
-from .control.steering import ControlCommand
+from .command import ControlCommand
 from .scene import Scene, compile_scene
 
 V2_RUNS = os.path.join(assets.RUN_DIR, "racecar_neo_v2")
