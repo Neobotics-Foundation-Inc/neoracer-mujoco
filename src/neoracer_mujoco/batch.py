@@ -50,7 +50,7 @@ drive_angle work on numpy and JAX arrays alike.
 
 import copy
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from typing import Any, Protocol, assert_never
 
 import mujoco
@@ -106,17 +106,26 @@ class Batch[S, A, M](Stepper[S, A], Protocol):
 
 
 @dataclass(frozen=True)
-class CpuState:
-    """The state of a CpuBatch: row i steps from rows[i]. Rows of the batch's
-    scene step on its model with the model fields fields[name][i]
-    (physics.FIELDS) in place of the scene's, and models is None; rows of
-    other scenes step on models[i], and fields is empty."""
+class SharedModel:
+    """Rows of the batch's scene: row i steps from rows[i] on the batch's
+    model, with the model fields fields[name][i] (physics.FIELDS) in place of
+    the scene's."""
 
     rows: States
     fields: Mapping[str, Rows]
-    models: tuple[mujoco.MjModel, ...] | None
-    """One model per row, or None. Rows with the same scene and physics share
-    one."""
+
+
+@dataclass(frozen=True)
+class OwnModels:
+    """Rows of other scenes: row i steps from rows[i] on models[i]."""
+
+    rows: States
+    models: tuple[mujoco.MjModel, ...]
+    """One model per row. Rows with the same scene and physics share one."""
+
+
+type CpuState = SharedModel | OwnModels
+"""The state of a CpuBatch."""
 
 
 class CpuBatch:
@@ -134,8 +143,8 @@ class CpuBatch:
         self.nbatch = nbatch
         self._nthread = max(nthread, 1)
         # A mujoco.batch.Batch takes either rows of model fields or models of
-        # its own, not both, so each kind of row gets a batch of its own.
-        self._batches: dict[bool, mjbatch.Batch] = {}
+        # its own, not both, so each kind of state gets a batch of its own.
+        self._batches: dict[type[SharedModel | OwnModels], mjbatch.Batch] = {}
 
     def initial(
         self,
@@ -155,7 +164,7 @@ class CpuBatch:
         for row, data in zip(rows, datas, strict=True):
             mujoco.mj_getState(self.model, data, row, INTEGRATION)
         if all(scene is self.scene for scene in scenes):
-            return CpuState(rows, field_rows(self.scene, physics), None)
+            return SharedModel(rows, field_rows(self.scene, physics))
         models: dict[tuple[int, ScenePhysics], mujoco.MjModel] = {}
         for scene, p in zip(scenes, physics, strict=True):
             if (id(scene), p) not in models:
@@ -164,10 +173,8 @@ class CpuBatch:
                     model = copy.deepcopy(scene.model)
                     apply_physics(model, scene, p)
                 models[id(scene), p] = model
-        return CpuState(
-            rows,
-            {},
-            tuple(models[id(s), p] for s, p in zip(scenes, physics, strict=True)),
+        return OwnModels(
+            rows, tuple(models[id(s), p] for s, p in zip(scenes, physics, strict=True))
         )
 
     def step(
@@ -177,28 +184,30 @@ class CpuBatch:
         the last step and the sensordata after each step."""
         if nstep < 1:
             raise ValueError(f"nstep must be at least 1, not {nstep}")
-        rows = self._batch(state.models is None)
-        if state.models is None:
-            for name, values in state.fields.items():
-                rows.expand(name)[:] = values
-        else:
-            rows.set_models(state.models)
+        rows = self._batch(type(state))
+        match state:
+            case SharedModel():
+                for name, values in state.fields.items():
+                    rows.expand(name)[:] = values
+            case OwnModels():
+                rows.set_models(state.models)
+            case _:
+                assert_never(state)
         rows.state[:] = state.rows
         # Start the solver cold, as WarpBatch and DataBatch do.
         rows.qacc_warmstart = 0.0
         sensordata = rows.rollout(
             nstep, control=ctrl[:, None, :], record=("sensordata",)
         )["sensordata"]
-        return CpuState(rows.state.copy(), state.fields, state.models), sensordata
+        return replace(state, rows=rows.state.copy()), sensordata
 
-    def _batch(self, shared: bool) -> mjbatch.Batch:
-        """The batch of the rows that step on the batch's model with rows of
-        model fields if shared, else of the rows on models of their own."""
-        if shared not in self._batches:
-            self._batches[shared] = mjbatch.Batch(
+    def _batch(self, kind: type[SharedModel | OwnModels]) -> mjbatch.Batch:
+        """The batch that steps the states of kind."""
+        if kind not in self._batches:
+            self._batches[kind] = mjbatch.Batch(
                 self.model, self.nbatch, nthread=self._nthread
             )
-        return self._batches[shared]
+        return self._batches[kind]
 
     def qpos(self, state: CpuState) -> Rows:
         """The joint positions (nbatch, nq) of every row of state."""
@@ -212,19 +221,19 @@ class CpuBatch:
         if done.all():
             return initial
         rows = np.where(done[:, None], initial.rows, state.rows)
-        if state.models is None and initial.models is None:
+        if isinstance(state, SharedModel) and isinstance(initial, SharedModel):
             fields = {
                 name: np.where(
                     done.reshape(-1, *[1] * (v.ndim - 1)), initial.fields[name], v
                 )
                 for name, v in state.fields.items()
             }
-            return CpuState(rows, fields, None)
+            return SharedModel(rows, fields)
         made: dict[bytes, mujoco.MjModel] = {}
         models = tuple(
             self._model(initial if d else state, i, made) for i, d in enumerate(done)
         )
-        return CpuState(rows, {}, models)
+        return OwnModels(rows, models)
 
     def _model(
         self, state: CpuState, row: int, made: dict[bytes, mujoco.MjModel]
@@ -233,15 +242,19 @@ class CpuBatch:
         gets the scene's model with the row's fields, the model that
         apply_physics gives it, which made keeps for the rows with the same
         fields."""
-        if state.models is not None:
-            return state.models[row]
-        key = b"".join(values[row].tobytes() for values in state.fields.values())
-        if key not in made:
-            model = copy.deepcopy(self.model)
-            for name, values in state.fields.items():
-                field(model, name)[...] = values[row]
-            made[key] = model
-        return made[key]
+        match state:
+            case OwnModels():
+                return state.models[row]
+            case SharedModel():
+                key = b"".join(v[row].tobytes() for v in state.fields.values())
+                if key not in made:
+                    model = copy.deepcopy(self.model)
+                    for name, values in state.fields.items():
+                        field(model, name)[...] = values[row]
+                    made[key] = model
+                return made[key]
+            case _:
+                assert_never(state)
 
     def close(self) -> None:
         self._batches.clear()

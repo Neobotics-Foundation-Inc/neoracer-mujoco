@@ -259,8 +259,8 @@ def test_reset_gives_the_done_rows_the_state_and_physics_of_initial():
                     np.testing.assert_array_equal(
                         _field(reset, name, i), _field(had, name, i), err_msg=name
                     )
-                if had.models is not None:
-                    assert reset.models is not None
+                if isinstance(had, batch.OwnModels):
+                    assert isinstance(reset, batch.OwnModels)
                     assert reset.models[i] is had.models[i], i
     sim_batch.close()
 
@@ -268,9 +268,11 @@ def test_reset_gives_the_done_rows_the_state_and_physics_of_initial():
 def _field(state: batch.CpuState, name: str, row: int) -> np.ndarray:
     """The value of the model field name (physics.FIELDS) that row of state
     steps with."""
-    if state.models is None:
-        return state.fields[name][row]
-    return physics.field(state.models[row], name)
+    match state:
+        case batch.SharedModel():
+            return state.fields[name][row]
+        case batch.OwnModels():
+            return physics.field(state.models[row], name)
 
 
 def test_drive_runs_every_rows_speed_loop_as_one_car_runs_its_own():
