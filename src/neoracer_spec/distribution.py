@@ -1,11 +1,13 @@
 """
-The distribution of a number: a fixed value, or one drawn within a range.
+The distribution of a number: a fixed value, one drawn within a range, or
+one drawn around a mean.
 
 A distribution holds no random generator. It is a pure function, at(), from
 a unit draw to a value, and draws names the unit draw that it takes:
 
     Fixed(1.0).at(u)         1.0, whatever u is        draws "none"
     Uniform(0.5, 1.2).at(u)  0.5 + 0.7 u, u in [0, 1)  draws "uniform"
+    Normal(0.0, 0.04).at(z)  0.04 z, z standard normal  draws "normal"
 
 So whoever has the random generator makes the unit draws, and the same at()
 gives the value of a float, a numpy array or a JAX array of them. The
@@ -16,8 +18,9 @@ import math
 from dataclasses import dataclass
 from typing import Any, ClassVar, Literal, Protocol
 
-type Draws = Literal["none", "uniform"]
-"""The unit draw that a distribution takes: none, or uniform in [0, 1)."""
+type Draws = Literal["none", "uniform", "normal"]
+"""The unit draw that a distribution takes: none, uniform in [0, 1), or
+standard normal, of mean 0 and standard deviation 1."""
 
 
 class Unit(Protocol):
@@ -71,3 +74,25 @@ class Uniform:
 
 type Bounded = Fixed | Uniform
 """A distribution whose values all lie in [low, high]."""
+
+
+@dataclass(frozen=True)
+class Normal:
+    """The normal distribution, as of a sensor's noise: std is its standard
+    deviation, 1 sigma."""
+
+    mean: float
+    std: float
+    draws: ClassVar[Draws] = "normal"
+
+    def __post_init__(self) -> None:
+        if not (math.isfinite(self.mean) and 0.0 < self.std < math.inf):
+            raise ValueError(f"a normal needs a finite mean and std > 0, not {self}")
+
+    def at[U: Unit](self, unit: U) -> U:
+        """The value at unit, a standard normal draw: mean at 0."""
+        return unit * self.std + self.mean
+
+
+type Distribution = Bounded | Normal
+"""Every distribution of this module."""

@@ -44,6 +44,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from .distribution import Normal
 from .provenance import (
     Alternative,
     Assumed,
@@ -311,8 +312,8 @@ class Imu:
     """The calibrated acceleration at rest (m/s²)."""
     rest_gyro: Sourced[Vec3]
     """The calibrated gyroscope reading at rest."""
-    gyro_noise: Sourced[float]
-    """The gyroscope's noise at rest, 1 sigma a sample."""
+    gyro_noise: Sourced[Normal]
+    """The noise of each sample of the gyroscope at rest."""
 
 
 @dataclass(frozen=True)
@@ -830,7 +831,7 @@ RACECAR_NEO_V2 = RacecarNeoV2(
         ),
         rest_accel=measured((-0.15, -0.01, 9.82), C_L),
         rest_gyro=measured((0.0012, -0.0005, 0.0009), C_L),
-        gyro_noise=measured(0.039, WORKSHEET_RUNS),
+        gyro_noise=measured(Normal(0.0, 0.039), WORKSHEET_RUNS),
     ),
     camera=Camera(
         front=measured(0.2779, C_L, conflicts=(Alternative(0.275, M_Z),)),
