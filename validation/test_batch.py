@@ -37,7 +37,6 @@ from neoracer_spec.neoracer import NEORACER
 NBATCH, NSTEP, CALLS = 6, 17, 8
 NOMINAL = [physics.NOMINAL]
 """A list to multiply by nbatch: the car of the XML in every row."""
-V2 = os.path.join(assets.ASSET_DIR, "racecar_neo_v2.xml")
 
 
 def _loop_scene(car: str = assets.DEFAULT_CAR) -> Scene:
@@ -152,7 +151,7 @@ def test_a_v2_row_keeps_its_command_history_across_calls_and_resets():
     physics and its commands, which change at every call and take every
     sign, so a batch that lost the command history between calls fails. A
     row reset halfway starts over, history and all, as a fresh MjData does."""
-    scene = _loop_scene(V2)
+    scene = _loop_scene(assets.V2_CAR)
     params = _random_physics(2, seed=4)
     datas = [sim.settle(scene.model)] * 2
     commands = _commands(2, nbatch=2)
@@ -194,8 +193,8 @@ def test_command_and_read_address_the_arrays_by_spec_element():
     cases = [
         ("car", assets.load()),
         ("reversed", reversed_car()),
-        ("v2", assets.load(V2)),
-        ("reversed v2", reversed_car(V2)),
+        ("v2", assets.load(assets.V2_CAR)),
+        ("reversed v2", reversed_car(assets.V2_CAR)),
     ]
     for name, scene in cases:
         rows = batch.command(scene.model, scene.car, throttle, steer)
@@ -241,7 +240,9 @@ def test_readings_of_a_row_are_what_sensors_read_gives():
 def test_reset_gives_the_done_rows_the_state_and_physics_of_initial():
     """A done row starts over with the state and the physics of initial; the
     other rows keep the state and the physics they had, also when initial's
-    rows are on another track, which takes them off the batch's model."""
+    rows are on another track, which takes them off the batch's model. The
+    batch steps a state as a new batch does, whatever states it stepped
+    before: on other models of their own, or on its own model."""
     tracks = _tracks([1, 2])
     scene = tracks[0]
     sim_batch = batch.CpuBatch(scene, 4, nthread=0)
@@ -263,18 +264,36 @@ def test_reset_gives_the_done_rows_the_state_and_physics_of_initial():
                     np.testing.assert_array_equal(
                         _field(reset, name, i), _field(had, name, i), err_msg=name
                     )
-                if had.models is not None:
-                    assert reset.models is not None
+                if isinstance(had, batch.OwnModels):
+                    assert isinstance(reset, batch.OwnModels)
                     assert reset.models[i] is had.models[i], i
+            sim_batch.step(initial, ctrl, NSTEP)
+            _steps_as_a_new_batch(sim_batch, reset, ctrl)
+    _steps_as_a_new_batch(sim_batch, start, ctrl)
     sim_batch.close()
+
+
+def _steps_as_a_new_batch(
+    sim_batch: batch.CpuBatch, state: batch.CpuState, ctrl: np.ndarray
+) -> None:
+    """Assert that sim_batch steps state as a batch that has stepped nothing."""
+    fresh = batch.CpuBatch(sim_batch.scene, sim_batch.nbatch, nthread=0)
+    (after, sensordata), (expected, expected_sensordata) = (
+        b.step(state, ctrl, NSTEP) for b in (sim_batch, fresh)
+    )
+    fresh.close()
+    np.testing.assert_array_equal(after.rows, expected.rows)
+    np.testing.assert_array_equal(sensordata, expected_sensordata)
 
 
 def _field(state: batch.CpuState, name: str, row: int) -> np.ndarray:
     """The value of the model field name (physics.FIELDS) that row of state
     steps with."""
-    if state.models is None:
-        return state.fields[name][row]
-    return physics.field(state.models[row], name)
+    match state:
+        case batch.SharedModel():
+            return state.fields[name][row]
+        case batch.OwnModels():
+            return physics.field(state.models[row], name)
 
 
 def test_drive_runs_every_rows_speed_loop_as_one_car_runs_its_own():
@@ -643,7 +662,7 @@ def test_drive_on_warp_follows_drive_on_the_cpu(warp):
 def warp_v2():
     """jax.numpy, the V2 on the loop scene and a WarpBatch of 2 rows on it."""
     jnp, batch_warp = _warp_modules()
-    scene = _loop_scene(V2)
+    scene = _loop_scene(assets.V2_CAR)
     return jnp, scene, batch_warp.WarpBatch(scene, 2)
 
 

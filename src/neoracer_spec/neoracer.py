@@ -92,7 +92,6 @@ FIRMWARE_SERIAL = Source(
 DRIVER_THROTTLE = Source("driver", "neoracer_ros2_driver, config/throttle.yaml")
 DRIVER_TWIST = Source("driver", "neoracer_ros2_driver, config/twist_bridge.yaml")
 DRIVER_CAMERA = Source("driver", "neoracer_ros2_driver, config/camera.yaml")
-DRIVER_LIDAR = Source("driver", "neoracer_ros2_driver, launch/lidar.launch.py")
 MOTOR_MANUAL = Source(
     "manual",
     "OSRBOT OSR-M545ED product manual v1.0 (2026-06), the car's motor, received"

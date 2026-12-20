@@ -13,7 +13,6 @@ base_link's, on the floor below the middle of the rear axle.
 
 import functools
 import math
-import os
 from dataclasses import dataclass
 
 import mujoco
@@ -41,7 +40,7 @@ SETTLE = 1.0
 @functools.cache
 def v2() -> Scene:
     """The V2's scene, compiled once."""
-    return assets.load(os.path.join(assets.ASSET_DIR, "racecar_neo_v2.xml"))
+    return assets.load(assets.V2_CAR)
 
 
 @dataclass(frozen=True)
