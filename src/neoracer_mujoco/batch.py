@@ -125,7 +125,8 @@ class OwnModels:
 
 
 type CpuState = SharedModel | OwnModels
-"""The state of a CpuBatch."""
+"""The state of a CpuBatch. CpuBatch.initial makes one, and a match on the
+two records reads it."""
 
 
 class CpuBatch:

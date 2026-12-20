@@ -237,7 +237,9 @@ def test_readings_of_a_row_are_what_sensors_read_gives():
 def test_reset_gives_the_done_rows_the_state_and_physics_of_initial():
     """A done row starts over with the state and the physics of initial; the
     other rows keep the state and the physics they had, also when initial's
-    rows are on another track, which takes them off the batch's model."""
+    rows are on another track, which takes them off the batch's model. The
+    batch then steps the reset state as a new batch does, whatever states it
+    stepped before."""
     tracks = _tracks([1, 2])
     scene = tracks[0]
     sim_batch = batch.CpuBatch(scene, 4, nthread=0)
@@ -262,6 +264,13 @@ def test_reset_gives_the_done_rows_the_state_and_physics_of_initial():
                 if isinstance(had, batch.OwnModels):
                     assert isinstance(reset, batch.OwnModels)
                     assert reset.models[i] is had.models[i], i
+            fresh = batch.CpuBatch(scene, 4, nthread=0)
+            (after, sensordata), (expected, expected_sensordata) = (
+                b.step(reset, ctrl, NSTEP) for b in (sim_batch, fresh)
+            )
+            fresh.close()
+            np.testing.assert_array_equal(after.rows, expected.rows)
+            np.testing.assert_array_equal(sensordata, expected_sensordata)
     sim_batch.close()
 
 
