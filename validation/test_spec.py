@@ -41,7 +41,6 @@ from neoracer_spec.tree import at
 CAR = NEORACER
 V2 = RACECAR_NEO_V2
 MODEL = derive.model(CAR)
-V2_XML = os.path.join(assets.ASSET_DIR, "racecar_neo_v2.xml")
 
 
 @pytest.fixture(scope="module")
@@ -73,7 +72,7 @@ def test_a_template_that_holds_a_number_of_the_spec_is_refused():
     one."""
     cars = [
         (assets.DEFAULT_CAR, mjcf.car_edits(MODEL)),
-        (V2_XML, mjcf.racecar_neo_v2_edits(derive_v2.model(RACECAR_NEO_V2))),
+        (assets.V2_CAR, mjcf.racecar_neo_v2_edits(derive_v2.model(RACECAR_NEO_V2))),
     ]
     for path, edits in cars:
         with open(path, encoding="utf-8") as f:
@@ -101,7 +100,7 @@ def test_a_beam_reads_the_range_when_the_head_passed_it_in_the_last_turn():
     bearings = range(0, 360, 45)
     cars = (
         (assets.DEFAULT_CAR, MODEL.common.lidar.scan_rate),
-        (V2_XML, derive_v2.model(RACECAR_NEO_V2).common.lidar.scan_rate),
+        (assets.V2_CAR, derive_v2.model(RACECAR_NEO_V2).common.lidar.scan_rate),
     )
     for path, scan_rate in cars:
         car = assets.from_file(path)
@@ -168,7 +167,7 @@ def test_a_beam_that_the_car_blocks_reads_no_return():
     loop = os.path.join(assets.TRACK_DIR, "loop_corridor.xml")
     cars = (
         (assets.DEFAULT_CAR, derive.derive(CAR).lidar.field, {"lidar_180"}),
-        (V2_XML, derive_v2.derive(RACECAR_NEO_V2).lidar.field, set()),
+        (assets.V2_CAR, derive_v2.derive(RACECAR_NEO_V2).lidar.field, set()),
     )
     for path, field, blocked in cars:
         scene = assets.compose(mujoco.MjSpec.from_file(loop), path, visuals=False)
@@ -192,7 +191,7 @@ def test_the_v2_model_has_the_cars_mass_center_of_mass_and_inertia():
     chassis' principal axes are the car's, so the wheels, below the center
     of mass and not midway along the car, leave products of inertia of
     under 0.2% of the moments."""
-    model = assets.load(V2_XML).model
+    model = assets.load(assets.V2_CAR).model
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)  # at qpos0: the springs neither up nor down
     car = model.body(contract.CAR_BODY).id
@@ -219,7 +218,7 @@ def test_the_v2_rests_in_the_middle_of_its_travel():
     """Each axle's springs hold their share of the weight with their joints
     at 0, the middle of their travel: the settled car's suspension is
     within 1 mm of it."""
-    scene = assets.load(V2_XML)
+    scene = assets.load(assets.V2_CAR)
     data = sim.settle(scene.model)
     for name in ("fl_susp", "fr_susp", "rl_susp", "rr_susp"):
         assert abs(data.joint(name).qpos[0]) < 0.001, name

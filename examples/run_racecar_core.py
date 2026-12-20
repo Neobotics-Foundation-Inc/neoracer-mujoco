@@ -74,7 +74,7 @@ def _car_xml(car: CarName) -> str:
         case "neoracer":
             return assets.DEFAULT_CAR
         case "racecar_neo_v2":
-            return os.path.join(assets.ASSET_DIR, "racecar_neo_v2.xml")
+            return assets.V2_CAR
         case _:
             assert_never(car)
 

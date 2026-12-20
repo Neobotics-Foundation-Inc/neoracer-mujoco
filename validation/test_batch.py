@@ -36,7 +36,6 @@ from neoracer_spec.neoracer import NEORACER
 NBATCH, NSTEP, CALLS = 6, 17, 8
 NOMINAL = [Physics()]
 """A list to multiply by nbatch: the car of the XML in every row."""
-V2 = os.path.join(assets.ASSET_DIR, "racecar_neo_v2.xml")
 
 
 def _loop_scene(car: str = assets.DEFAULT_CAR) -> Scene:
@@ -148,7 +147,7 @@ def test_a_v2_row_keeps_its_command_history_across_calls_and_resets():
     physics and its commands, which change at every call and take every
     sign, so a batch that lost the command history between calls fails. A
     row reset halfway starts over, history and all, as a fresh MjData does."""
-    scene = _loop_scene(V2)
+    scene = _loop_scene(assets.V2_CAR)
     params = _random_physics(2, seed=4)
     datas = [sim.settle(scene.model)] * 2
     commands = _commands(2, nbatch=2)
@@ -190,8 +189,8 @@ def test_command_and_read_address_the_arrays_by_spec_element():
     cases = [
         ("car", assets.load()),
         ("reversed", reversed_car()),
-        ("v2", assets.load(V2)),
-        ("reversed v2", reversed_car(V2)),
+        ("v2", assets.load(assets.V2_CAR)),
+        ("reversed v2", reversed_car(assets.V2_CAR)),
     ]
     for name, scene in cases:
         rows = batch.command(scene.model, scene.car, throttle, steer)
@@ -639,7 +638,7 @@ def test_drive_on_warp_follows_drive_on_the_cpu(warp):
 def warp_v2():
     """jax.numpy, the V2 on the loop scene and a WarpBatch of 2 rows on it."""
     jnp, batch_warp = _warp_modules()
-    scene = _loop_scene(V2)
+    scene = _loop_scene(assets.V2_CAR)
     return jnp, scene, batch_warp.WarpBatch(scene, 2)
 
 
