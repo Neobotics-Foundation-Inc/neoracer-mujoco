@@ -237,7 +237,9 @@ def test_readings_of_a_row_are_what_sensors_read_gives():
 def test_reset_gives_the_done_rows_the_state_and_physics_of_initial():
     """A done row starts over with the state and the physics of initial; the
     other rows keep the state and the physics they had, also when initial's
-    rows are on another track, which takes them off the batch's model."""
+    rows are on another track, which takes them off the batch's model. The
+    batch steps a state as a new batch does, whatever states it stepped
+    before: on other models of their own, or on its own model."""
     tracks = _tracks([1, 2])
     scene = tracks[0]
     sim_batch = batch.CpuBatch(scene, 4, nthread=0)
@@ -259,18 +261,36 @@ def test_reset_gives_the_done_rows_the_state_and_physics_of_initial():
                     np.testing.assert_array_equal(
                         _field(reset, name, i), _field(had, name, i), err_msg=name
                     )
-                if had.models is not None:
-                    assert reset.models is not None
+                if isinstance(had, batch.OwnModels):
+                    assert isinstance(reset, batch.OwnModels)
                     assert reset.models[i] is had.models[i], i
+            sim_batch.step(initial, ctrl, NSTEP)
+            _steps_as_a_new_batch(sim_batch, reset, ctrl)
+    _steps_as_a_new_batch(sim_batch, start, ctrl)
     sim_batch.close()
+
+
+def _steps_as_a_new_batch(
+    sim_batch: batch.CpuBatch, state: batch.CpuState, ctrl: np.ndarray
+) -> None:
+    """Assert that sim_batch steps state as a batch that has stepped nothing."""
+    fresh = batch.CpuBatch(sim_batch.scene, sim_batch.nbatch, nthread=0)
+    (after, sensordata), (expected, expected_sensordata) = (
+        b.step(state, ctrl, NSTEP) for b in (sim_batch, fresh)
+    )
+    fresh.close()
+    np.testing.assert_array_equal(after.rows, expected.rows)
+    np.testing.assert_array_equal(sensordata, expected_sensordata)
 
 
 def _field(state: batch.CpuState, name: str, row: int) -> np.ndarray:
     """The value of the model field name (physics.FIELDS) that row of state
     steps with."""
-    if state.models is None:
-        return state.fields[name][row]
-    return physics.field(state.models[row], name)
+    match state:
+        case batch.SharedModel():
+            return state.fields[name][row]
+        case batch.OwnModels():
+            return physics.field(state.models[row], name)
 
 
 def test_drive_runs_every_rows_speed_loop_as_one_car_runs_its_own():
