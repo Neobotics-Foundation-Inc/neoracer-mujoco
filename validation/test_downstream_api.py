@@ -14,7 +14,7 @@ import pytest
 from neoracer_mujoco.assets import Entry
 from neoracer_mujoco.contract import ActuatorLimits
 from neoracer_mujoco.control.steering import ControlCommand
-from neoracer_mujoco.physics import PhysicsRanges
+from neoracer_mujoco.physics import Physics
 from neoracer_mujoco.scene import Car, Scene
 from neoracer_mujoco.sensors import CarSensors
 from neoracer_mujoco.sim import SpawnRange
@@ -50,9 +50,10 @@ USED_BY_NEORACER_RL = (
     "neoracer_mujoco.control.wall_following.WallFollowingConfig",
     "neoracer_mujoco.control.wall_following.step",
     "neoracer_mujoco.export.car_xml",
+    "neoracer_mujoco.physics.NOMINAL",
+    "neoracer_mujoco.physics.NOMINAL_RANGES",
     "neoracer_mujoco.physics.Physics",
     "neoracer_mujoco.physics.PhysicsRanges",
-    "neoracer_mujoco.physics.Range",
     "neoracer_mujoco.physics.apply_physics",
     "neoracer_mujoco.physics.sample",
     "neoracer_mujoco.racecar.CarParams",
@@ -85,6 +86,8 @@ USED_BY_NEORACER_RL = (
     "neoracer_mujoco.track_generation.settings_for_difficulty",
     "neoracer_mujoco.track_generation.shortest_loop_distance",
     "neoracer_mujoco.track_generation.to_spec",
+    "neoracer_spec.distribution.Fixed",
+    "neoracer_spec.distribution.Uniform",
     "neoracer_spec.neoracer.NEORACER",
     "neoracer_spec.racecar_neo_v2.RACECAR_NEO_V2",
 )
@@ -135,7 +138,7 @@ def test_records_used_by_neoracer_rl_keep_their_fields():
         "motor_torque",
         "steer_stiffness",
         "lidar_rate",
-    } <= fields(PhysicsRanges)
+    } <= fields(Physics)
     assert {"steady_speed"} <= fields(Drive)
     assert {"prefix", "offset", "heading", "car"} <= fields(Entry)
     assert {"half_width", "curvature", "total_length"} <= fields(Track)

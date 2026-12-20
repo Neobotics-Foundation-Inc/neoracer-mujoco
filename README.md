@@ -264,11 +264,11 @@ Both take the same `Scene` and spec elements, and return arrays with one row per
 import numpy as np
 
 from neoracer_mujoco import batch
-from neoracer_mujoco.physics import Physics
+from neoracer_mujoco.physics import NOMINAL
 
 scene = assets.compose(to_spec(track), visuals=False)
 cpu = batch.CpuBatch(scene, nbatch=64, nthread=4)
-state = cpu.initial([sim.settle(scene.model)] * 64, [scene] * 64, [Physics()] * 64)
+state = cpu.initial([sim.settle(scene.model)] * 64, [scene] * 64, [NOMINAL] * 64)
 ctrl = batch.command(scene.model, scene.car, np.full(64, 0.5), np.zeros(64))
 state, sensordata = cpu.step(state, ctrl, nstep=12)  # (64, 12, n)
 pos = batch.read(scene.model, sensordata[:, -1], scene.car.truth.pos)  # (64, 3)
@@ -277,7 +277,7 @@ cpu.close()
 
 - **`visuals=False`** drops the meshes that only make the car look right. The physics stays the same, and the model shrinks from 35 MB to 1.6 MB.
 - **Bit-for-bit rows.** A CPU row matches a single `MjData` stepped the same way, bit for bit. `batch.DataBatch` steps one `MjData` that way, as a batch of one row, and `batch.drive` takes it as it takes a batch, so a single-car environment steps as a batch row does. A Warp row stays within 1 mm of a CPU row after ten steps.
-- **`Physics`** is the other way to change the car. It scales a compiled car's wheel friction, chassis mass, motor torque, steering stiffness and LiDAR scan rate without recompiling, so each row can drive a slightly different car. `physics.sample` draws one from `PhysicsRanges`.
+- **`Physics`** is the other way to change the car. It scales a compiled car's wheel friction, chassis mass, motor torque, steering stiffness and LiDAR scan rate without recompiling, so each row can drive a slightly different car. `physics.sample` draws one from `PhysicsRanges`, which holds a distribution for each factor: a `Fixed` value or a `Uniform` range.
 - **A track per row.** On the CPU, rows can also run on different tracks, if the tracks compile to the same size: generate them with `WallParams(boxes_per_wall=192)`. A `WarpBatch` steps every row on the one scene it was made with.
 
 ## Where the code lives

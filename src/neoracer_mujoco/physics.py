@@ -3,11 +3,12 @@ Change the car's physical parameters, for domain randomization: training a
 controller on many slightly different cars, so that it also works on the
 real one, whose parameters nobody knows exactly.
 
-A Physics holds one factor for each parameter that can change. All 1.0 is the
-car of the XML. PhysicsRanges gives the interval of each factor, and sample
-draws a Physics from it:
+A Physics holds one value for each parameter that can change. Physics[float]
+holds factors on the car of the XML, and NOMINAL, all 1.0, is that car.
+PhysicsRanges holds the distribution of each factor (neoracer_spec.distribution),
+and sample draws a Physics[float] from it:
 
-    ranges = PhysicsRanges(wheel_friction=Range(0.5, 1.2))
+    ranges = replace(NOMINAL_RANGES, wheel_friction=Uniform(0.5, 1.2))
     params = sample(ranges, rng)  # rng: np.random.Generator
     model = copy.deepcopy(scene.model)
     apply_physics(model, scene, params)  # model now has 0.5 to 1.2 x the grip
@@ -31,84 +32,83 @@ visuals=False: the model is 1.6 MB instead of 35 MB.
 
 import copy
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, fields
 
 import mujoco
 import numpy as np
 import numpy.typing as npt
 
-from . import sensors
+from neoracer_spec.distribution import Bounded, Fixed, Uniform
+
+from . import sampling, sensors
 from .scene import Car, Scene
 
 
 @dataclass(frozen=True)
-class Physics:
-    """Factors on a car's parameters, relative to the compiled car."""
+class Physics[T: float | Fixed | Uniform]:
+    """One value for each parameter of a car that can change: a factor on the
+    compiled car's (T is float), or the distribution of that factor."""
 
-    wheel_friction: float = 1.0
+    wheel_friction: T
     """The factor on the sliding friction of each wheel geom, and so of each
     wheel's contacts (the wheels have contact priority). Below 1 the wheels slip
     more."""
-    chassis_mass: float = 1.0
+    chassis_mass: T
     """The factor on the mass and the inertia of the car body."""
-    motor_torque: float = 1.0
+    motor_torque: T
     """The factor on the motor's torque, at every speed, or on the gain of a speed
     controller."""
-    steer_stiffness: float = 1.0
+    steer_stiffness: T
     """The factor on the gain kp of the steering servo's loop."""
-    lidar_rate: float = 1.0
+    lidar_rate: T
     """The factor on the LiDAR's scan rate: each beam samples its range, and shows
     the sample, in 1 / lidar_rate times the time (mjcf.beam_timing)."""
 
     def __post_init__(self) -> None:
         for f in fields(self):
             value = getattr(self, f.name)
-            if not (math.isfinite(value) and value > 0.0):
+            low = value.low if isinstance(value, Fixed | Uniform) else value
+            if not (math.isfinite(low) and low > 0.0):
                 raise ValueError(f"{f.name} must be finite and > 0, not {value}")
 
-
-@dataclass(frozen=True)
-class Range:
-    """The interval [low, high] of a factor. Range() is the factor 1.0."""
-
-    low: float = 1.0
-    high: float = 1.0
-
-    def __post_init__(self) -> None:
-        if not 0.0 < self.low <= self.high < math.inf:
-            raise ValueError(f"a range needs 0 < low <= high < inf, not {self}")
+    def map[U: float | Fixed | Uniform](self, f: Callable[[T], U]) -> Physics[U]:
+        """f of each value, called in the order of the fields."""
+        return Physics(
+            wheel_friction=f(self.wheel_friction),
+            chassis_mass=f(self.chassis_mass),
+            motor_torque=f(self.motor_torque),
+            steer_stiffness=f(self.steer_stiffness),
+            lidar_rate=f(self.lidar_rate),
+        )
 
 
-@dataclass(frozen=True)
-class PhysicsRanges:
-    """The interval of each factor of Physics. The default changes nothing."""
+NOMINAL = Physics(
+    wheel_friction=1.0,
+    chassis_mass=1.0,
+    motor_torque=1.0,
+    steer_stiffness=1.0,
+    lidar_rate=1.0,
+)
+"""The car of the XML. A car with other factors is a variant of it:
+replace(NOMINAL, wheel_friction=0.5)."""
 
-    wheel_friction: Range = Range()
-    chassis_mass: Range = Range()
-    motor_torque: Range = Range()
-    steer_stiffness: Range = Range()
-    lidar_rate: Range = Range()
+type PhysicsRanges = Physics[Bounded]
+"""The distribution of each factor of a car."""
 
-
-def sample(ranges: PhysicsRanges, rng: np.random.Generator) -> Physics:
-    """A Physics with each factor drawn uniformly from its range, in the
-    order of the fields. A range of one value takes no draw from rng, so
-    PhysicsRanges() leaves rng as it was."""
-
-    def draw(r: Range) -> float:
-        return r.low if r.low == r.high else float(rng.uniform(r.low, r.high))
-
-    return Physics(
-        wheel_friction=draw(ranges.wheel_friction),
-        chassis_mass=draw(ranges.chassis_mass),
-        motor_torque=draw(ranges.motor_torque),
-        steer_stiffness=draw(ranges.steer_stiffness),
-        lidar_rate=draw(ranges.lidar_rate),
-    )
+NOMINAL_RANGES: PhysicsRanges = NOMINAL.map(Fixed)
+"""The ranges that change nothing: sample gives NOMINAL and takes no draw."""
 
 
-type ScenePhysics = Physics | tuple[Physics, ...]
+def sample[D: Fixed | Uniform](
+    ranges: Physics[D], rng: np.random.Generator
+) -> Physics[float]:
+    """A Physics with each factor drawn from its distribution, in the order
+    of the fields (sampling.draw)."""
+    return ranges.map(lambda factor: sampling.draw(factor, rng))
+
+
+type ScenePhysics = Physics[float] | tuple[Physics[float], ...]
 """The physics of a scene's cars: one Physics for every car, or one for each
 car, in the order of Scene.cars."""
 
@@ -128,7 +128,7 @@ def apply_physics(model: mujoco.MjModel, scene: Scene, physics: ScenePhysics) ->
 
 
 def _apply_car(
-    model: mujoco.MjModel, nominal: mujoco.MjModel, car: Car, physics: Physics
+    model: mujoco.MjModel, nominal: mujoco.MjModel, car: Car, physics: Physics[float]
 ) -> None:
     """Write into model the parameters of car in nominal times the factors of
     physics."""
