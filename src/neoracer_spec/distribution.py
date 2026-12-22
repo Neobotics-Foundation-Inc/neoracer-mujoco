@@ -12,11 +12,24 @@ a unit draw to a value, and draws names the unit draw that it takes:
 So whoever has the random generator makes the unit draws, and the same at()
 gives the value of a float, a numpy array or a JAX array of them. The
 simulator's generator is neoracer_mujoco.sampling.draw.
+
+Distribution and Bounded are protocols, so a class of your own that has
+their members works wherever they are asked for. For example, this one makes
+halving a factor as likely as doubling it:
+
+    @dataclass(frozen=True)
+    class LogUniform:
+        low: float
+        high: float
+        draws: ClassVar[Draws] = "uniform"
+
+        def at(self, unit: Any) -> Any:
+            return self.low * (self.high / self.low) ** unit
 """
 
 import math
 from dataclasses import dataclass
-from typing import Any, ClassVar, Literal, Protocol
+from typing import Any, ClassVar, Literal, Protocol, runtime_checkable
 
 type Draws = Literal["none", "uniform", "normal"]
 """The unit draw that a distribution takes: none, uniform in [0, 1), or
@@ -27,6 +40,29 @@ class Unit(Protocol):
     """A unit draw or an array of them: a float, or a numpy or JAX array."""
 
     def __mul__(self, other: Any, /) -> Any: ...
+
+
+class Distribution(Protocol):
+    """A distribution of a number: the unit draw that it takes, and the value
+    that it gives for one."""
+
+    draws: ClassVar[Draws]
+
+    def at[U: Unit](self, unit: U) -> U:
+        """The value at unit, a draw of the kind that draws names, or an array
+        of the values at an array of them."""
+        ...
+
+
+@runtime_checkable
+class Bounded(Distribution, Protocol):
+    """A distribution whose values all lie in [low, high]."""
+
+    @property
+    def low(self) -> float: ...
+
+    @property
+    def high(self) -> float: ...
 
 
 @dataclass(frozen=True)
@@ -72,10 +108,6 @@ class Uniform:
         return unit * (self.high - self.low) + self.low
 
 
-type Bounded = Fixed | Uniform
-"""A distribution whose values all lie in [low, high]."""
-
-
 @dataclass(frozen=True)
 class Normal:
     """The normal distribution, as of a sensor's noise: std is its standard
@@ -92,7 +124,3 @@ class Normal:
     def at[U: Unit](self, unit: U) -> U:
         """The value at unit, a standard normal draw: mean at 0."""
         return unit * self.std + self.mean
-
-
-type Distribution = Bounded | Normal
-"""Every distribution of this module."""

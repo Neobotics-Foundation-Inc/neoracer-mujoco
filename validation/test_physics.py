@@ -8,7 +8,8 @@ changes; and the wheel friction factor changes how much the wheels slip.
 import copy
 import math
 import os
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from typing import Any, ClassVar
 
 import mujoco
 import numpy as np
@@ -20,7 +21,7 @@ from neoracer_mujoco.control.steering import ControlCommand
 from neoracer_mujoco.physics import NOMINAL, NOMINAL_RANGES, Physics, ScenePhysics
 from neoracer_mujoco.scene import Car, compile_scene
 from neoracer_spec import derive, derive_v2
-from neoracer_spec.distribution import Fixed, Uniform
+from neoracer_spec.distribution import Draws, Fixed, Uniform
 from neoracer_spec.neoracer import NEORACER
 from neoracer_spec.racecar_neo_v2 import RACECAR_NEO_V2
 
@@ -245,6 +246,31 @@ def test_sample_draws_each_factor_from_its_distribution():
         )
     assert physics.sample(NOMINAL_RANGES, rng) == NOMINAL
     assert rng.uniform() == expected.uniform()
+
+
+@dataclass(frozen=True)
+class LogUniform:
+    """A distribution that the library does not have: the logarithm of its
+    values is uniform."""
+
+    low: float
+    high: float
+    draws: ClassVar[Draws] = "uniform"
+
+    def at(self, unit: Any) -> Any:
+        return self.low * (self.high / self.low) ** unit
+
+
+def test_a_factor_takes_a_distribution_from_outside_the_library():
+    """sample draws it as its own at() says, and a Physics checks its low."""
+    grip = LogUniform(0.5, 2.0)
+    ranges = replace(NOMINAL_RANGES, wheel_friction=grip)
+    rng, expected = np.random.default_rng(0), np.random.default_rng(0)
+    for _ in range(20):
+        drawn = physics.sample(ranges, rng)
+        assert drawn == replace(NOMINAL, wheel_friction=grip.at(expected.random()))
+    with pytest.raises(ValueError, match="wheel_friction"):
+        replace(NOMINAL_RANGES, wheel_friction=LogUniform(-1.0, 2.0))
 
 
 def test_a_physics_factor_must_be_finite_and_positive():

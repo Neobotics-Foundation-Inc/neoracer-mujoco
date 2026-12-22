@@ -39,14 +39,14 @@ import mujoco
 import numpy as np
 import numpy.typing as npt
 
-from neoracer_spec.distribution import Bounded, Fixed, Uniform
+from neoracer_spec.distribution import Bounded, Fixed
 
 from . import sampling, sensors
 from .scene import Car, Scene
 
 
 @dataclass(frozen=True)
-class Physics[T: float | Fixed | Uniform]:
+class Physics[T: float | Bounded]:
     """One value for each parameter of a car that can change: a factor on the
     compiled car's (T is float), or the distribution of that factor."""
 
@@ -68,11 +68,11 @@ class Physics[T: float | Fixed | Uniform]:
     def __post_init__(self) -> None:
         for f in fields(self):
             value = getattr(self, f.name)
-            low = value.low if isinstance(value, Fixed | Uniform) else value
+            low = value.low if isinstance(value, Bounded) else value
             if not (math.isfinite(low) and low > 0.0):
                 raise ValueError(f"{f.name} must be finite and > 0, not {value}")
 
-    def map[U: float | Fixed | Uniform](self, f: Callable[[T], U]) -> Physics[U]:
+    def map[U: float | Bounded](self, f: Callable[[T], U]) -> Physics[U]:
         """f of each value, called in the order of the fields."""
         return Physics(
             wheel_friction=f(self.wheel_friction),
@@ -100,9 +100,7 @@ NOMINAL_RANGES: PhysicsRanges = NOMINAL.map(Fixed)
 """The ranges that change nothing: sample gives NOMINAL and takes no draw."""
 
 
-def sample[D: Fixed | Uniform](
-    ranges: Physics[D], rng: np.random.Generator
-) -> Physics[float]:
+def sample[D: Bounded](ranges: Physics[D], rng: np.random.Generator) -> Physics[float]:
     """A Physics with each factor drawn from its distribution, in the order
     of the fields (sampling.draw)."""
     return ranges.map(lambda factor: sampling.draw(factor, rng))
