@@ -52,6 +52,7 @@ from neoracer_spec.spec import Spec
 from . import encoder, hall_encoder, lidar, sim, speed_loop
 from .command import ControlCommand, SpeedAngle
 from .scene import Car, Scene
+from .speed_loop import SpeedLoop
 
 
 @dataclass(frozen=True)
@@ -65,16 +66,6 @@ class CarState:
     """The steer servo's command (rad), + = left, which it takes at once."""
     encoder: Windowed | Hall
     lidar: Lidar
-
-
-@dataclass(frozen=True)
-class SpeedLoop:
-    """A drive whose firmware holds a speed, as the NeoRacer's does."""
-
-    params: SpeedLoopParams
-    state: speed_loop.SpeedLoopState
-    target: float
-    """The speed (m/s) that the program asks it to hold, + = forward."""
 
 
 @dataclass(frozen=True)
@@ -236,8 +227,7 @@ def ask_share(car: CarState, share: float, steer: float) -> CarState:
     the throttle."""
     match car.drive:
         case SpeedLoop(params=params):
-            target = float(speed_loop.target(params, share))
-            drive = replace(car.drive, target=target)
+            drive = replace(car.drive, target=speed_loop.target(params, share))
         case Throttle():
             drive = replace(car.drive, throttle=share)
         case _:

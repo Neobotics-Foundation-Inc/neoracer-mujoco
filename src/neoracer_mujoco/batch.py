@@ -35,7 +35,7 @@ and drive takes it as it takes a batch, so a single-car environment that
 owns one MjData steps it as a batch row steps.
 
 A row of a scene of several cars (assets.compose_cars) holds them all:
-command_cars gives each car its throttle and steer, and drive_cars runs
+command_cars gives each car its throttle and steer, and drive runs
 each car's speed loop, with the cars on the arrays' last axis.
 
 A controller of neoracer_mujoco.control drives a car of a batch row from
@@ -58,13 +58,12 @@ import numpy as np
 import numpy.typing as npt
 from mujoco import batch as mjbatch
 
-from neoracer_spec.derive import SpeedLoopParams
-
 from . import contract, sensors, speed_loop
 from .contract import Array
 from .physics import NOMINAL, ScenePhysics, apply_physics, field, field_rows
 from .scene import Car, Scene
 from .sensors import SensorReadings
+from .speed_loop import SpeedLoop
 
 type States = npt.NDArray[np.float64]
 """Shape (nbatch, nstate), each row an mjSTATE_INTEGRATION state."""
@@ -81,6 +80,9 @@ INTEGRATION = mujoco.mjtState.mjSTATE_INTEGRATION
 class Stepper[S, A](Protocol):
     """Rows that step, as drive steps them. S is the state, A the array type
     of ctrl and sensordata."""
+
+    model: mujoco.MjModel
+    """The model of every row, but for the fields that its physics changes."""
 
     def step(self, state: S, ctrl: A, nstep: int) -> tuple[S, A]: ...
 
@@ -344,128 +346,72 @@ def command_cars[A: Array](
 
 def drive[S, A: Array](
     sim: Stepper[S, A],
-    model: mujoco.MjModel,
-    car: Car,
-    params: SpeedLoopParams,
+    cars: Car | Sequence[Car],
     state: S,
-    loop: speed_loop.SpeedLoopState,
-    commanded: npt.NDArray[np.float64],
+    loop: SpeedLoop,
     steer: A,
     nstep: int,
-) -> tuple[S, A, speed_loop.SpeedLoopState]:
+) -> tuple[S, A, SpeedLoop]:
     """Step nstep physics steps with the firmware's speed loop of every row
-    (speed_loop.py) holding the speed commanded (m/s), on the host, and the
-    steer servo holding steer (rad), an array of sim's, as its ctrl is; both
-    (nbatch,). The rows' loops tick together, so the steps run in pieces from
-    one tick to the next, the throttle held over each. Returns the state, the
-    sensor values after each step (nbatch, nstep, nsensordata), arrays of
-    sim's, and the loop.
+    (speed_loop.py) holding the speed loop.target (m/s), on the host, and the
+    steer servo holding steer (rad), an array of sim's, as its ctrl is. Both
+    are (nbatch,) for a Car, and (nbatch, len(cars)) for several, each with a
+    speed loop of its own: target[:, k] and steer[:, k] are cars[k]'s, and so
+    is each array of the loop's state. Returns the state, the sensor values
+    after each step (nbatch, nstep, nsensordata), arrays of sim's, and the
+    loop.
 
-    Only a piece's last step can close the firmware's window, and the encoder
-    reads the drivetrain only then, so the loop reads it once a piece: at the
-    piece's end, from qpos (drive_angle), as the sensors after a
-    step hold its start.
+    The loops tick together, so the steps run in pieces from one tick to the
+    next, the throttle held over each. Only a piece's last step can close the
+    firmware's window, and the encoder reads the drivetrain only then, so the
+    loop reads it once a piece: at the piece's end, from qpos (drive_angle),
+    as the sensors after a step hold its start.
 
     Limit: the loop runs on the host in numpy, so on Warp each piece sends
     the throttle to the GPU and brings the drivetrain's angles back."""
-    return _drive(
-        sim,
-        model,
-        params,
-        state,
-        loop,
-        commanded,
-        steer,
-        nstep,
-        car,
-    )
-
-
-def drive_cars[S, A: Array](
-    sim: Stepper[S, A],
-    model: mujoco.MjModel,
-    cars: Sequence[Car],
-    params: SpeedLoopParams,
-    state: S,
-    loop: speed_loop.SpeedLoopState,
-    commanded: npt.NDArray[np.float64],
-    steer: A,
-    nstep: int,
-) -> tuple[S, A, speed_loop.SpeedLoopState]:
-    """drive for each of cars, each with a speed loop of params:
-    commanded[:, k] and steer[:, k], of shape (nbatch, len(cars)), are
-    cars[k]'s, and so is each array of the loop's."""
-    return _drive(
-        sim,
-        model,
-        params,
-        state,
-        loop,
-        commanded,
-        steer,
-        nstep,
-        tuple(cars),
-    )
-
-
-def _drive[S, A: Array](
-    sim: Stepper[S, A],
-    model: mujoco.MjModel,
-    params: SpeedLoopParams,
-    state: S,
-    loop: speed_loop.SpeedLoopState,
-    commanded: npt.NDArray[np.float64],
-    steer: A,
-    nstep: int,
-    cars: Car | tuple[Car, ...],
-) -> tuple[S, A, speed_loop.SpeedLoopState]:
-    """drive of one car, with arrays of shape (nbatch,), or drive_cars of a
-    tuple of them, with the cars on the arrays' last axis."""
     if nstep < 1:
         raise ValueError(f"nstep must be at least 1, not {nstep}")
+    model, held = sim.model, loop.state
+    target = np.asarray(loop.target)
     dt = float(model.opt.timestep)
     xp = steer.__array_namespace__()  # numpy or jax.numpy
     pieces = []
     left = nstep
     while left > 0:
-        k = min(left, speed_loop.steps_to_tick(loop, dt))
-        throttle = xp.asarray(np.broadcast_to(loop.throttle, commanded.shape))
+        k = min(left, speed_loop.steps_to_tick(held, dt))
+        throttle = xp.asarray(np.broadcast_to(held.throttle, target.shape))
         state, sensordata = sim.step(state, _command(model, cars, throttle, steer), k)
         drivetrain = _drive_angles(model, cars, sim.qpos(state))
         for _ in range(k):
-            loop = speed_loop.step(params, loop, commanded, drivetrain, dt)
+            held = speed_loop.step(loop.params, held, target, drivetrain, dt)
         pieces.append(sensordata)
         left -= k
     xs = pieces[0].__array_namespace__()  # the backend's: numpy or jax.numpy
-    return state, xs.concatenate(pieces, axis=1), loop
+    return state, xs.concatenate(pieces, axis=1), replace(loop, state=held)
 
 
 def _command[A: Array](
-    model: mujoco.MjModel, cars: Car | tuple[Car, ...], throttle: A, steer: A
+    model: mujoco.MjModel, cars: Car | Sequence[Car], throttle: A, steer: A
 ) -> A:
-    """command of one car, or command_cars of a tuple of them."""
+    """command of one car, or command_cars of several."""
     match cars:
         case Car():
             return command(model, cars, throttle, steer)
-        case tuple():
-            return command_cars(model, cars, throttle, steer)
         case _:
-            assert_never(cars)
+            return command_cars(model, cars, throttle, steer)
 
 
 def _drive_angles[A: Array](
-    model: mujoco.MjModel, cars: Car | tuple[Car, ...], qpos: A
+    model: mujoco.MjModel, cars: Car | Sequence[Car], qpos: A
 ) -> npt.NDArray[np.float64]:
-    """drive_angle of one car, or of each of a tuple of them on the last
+    """drive_angle of one car, or of each of several on the last
     axis, on the host."""
     match cars:
         case Car():
             return np.asarray(drive_angle(model, cars, qpos))
-        case tuple():
+        case _:
             angles = [np.asarray(drive_angle(model, car, qpos)) for car in cars]
             return np.stack(angles, axis=-1)
-        case _:
-            assert_never(cars)
 
 
 def drive_angle[A: Array](model: mujoco.MjModel, car: Car, qpos: A) -> A:

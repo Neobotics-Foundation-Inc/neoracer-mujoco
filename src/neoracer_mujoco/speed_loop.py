@@ -49,6 +49,17 @@ class SpeedLoopState:
     """The share of the battery's voltage that the motor gets, in [-1, 1]."""
 
 
+@dataclass(frozen=True)
+class SpeedLoop:
+    """A drive whose firmware holds a speed, as the NeoRacer's does: a car's,
+    or those of a batch's cars, which tick together."""
+
+    params: SpeedLoopParams
+    state: SpeedLoopState
+    target: Value
+    """The speed (m/s) that the program asks it to hold, + = forward."""
+
+
 def start(params: SpeedLoopParams, angle: Value) -> SpeedLoopState:
     """The loop of a car at rest, or a batch's, its drivetrain at angle (rad):
     neutral."""
@@ -63,7 +74,7 @@ def restart(
     """state with the loops of rows, a mask, started over at rest, their
     drivetrains at angle (rad). The firmware's ticks go on as they were.
     rows masks the leading axes of the loop's arrays, so on the loops of
-    batch.drive_cars, of shape (nbatch, ncars), a mask of rows (nbatch,)
+    batch.drive, of shape (nbatch, ncars), a mask of rows (nbatch,)
     starts every car of each row it marks over."""
     rows = np.reshape(rows, rows.shape + (1,) * (np.ndim(state.integral) - rows.ndim))
     m = state.measure
