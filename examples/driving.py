@@ -3,12 +3,12 @@ What the two driving demos share: manual_drive.py, with glfw and the
 keyboard, and pygame_drive/, with pygame and the keyboard or a gamepad.
 Both put a car on a track, follow it with a chase camera, and move its
 command toward the driver's input at a rate of their own. The command asks
-the car's speed loop for a speed, as racecar_core's set_speed_angle does on
-the real car.
+the car for a share of its full speed, as racecar_core's set_speed_angle does
+on the real car.
 
 Frame: +X forward, +Y left, +Z up. An input and a Drive are in [-1, 1]:
-+ speed = forward, + steer = left, and 1 is the speed loop's full speed
-(speed_loop.target) or full lock, the car's steer limit
++ speed = forward, + steer = left, and 1 is the car's full speed
+(racecar.ask_share) or full lock, the car's steer limit
 (contract.actuator_limits).
 
     shaping, drive = Shaping(...), Drive()
@@ -19,14 +19,12 @@ Frame: +X forward, +Y left, +Z up. An input and a Drive are in [-1, 1]:
 
 import math
 from dataclasses import dataclass
-from typing import assert_never
 
 import mujoco
 import numpy as np
 import numpy.typing as npt
 
-from neoracer_mujoco import assets, collision, contract, racecar, speed_loop
-from neoracer_mujoco.control import SpeedAngle
+from neoracer_mujoco import assets, collision, contract, racecar
 from neoracer_mujoco.scene import Car, Scene
 
 
@@ -85,18 +83,11 @@ def next_drive(s: Shaping, drive: Drive, inputs: Drive, dt: float) -> Drive:
 def apply_and_step(
     scene: Scene, data: mujoco.MjData, car: racecar.CarState, drive: Drive, dt: float
 ) -> tuple[racecar.CarState, bool]:
-    """Ask car for drive, a speed of 1 the speed loop's full speed and a
+    """Ask car for drive, a speed of 1 its full speed and a
     steer of 1 the car's steer limit, and step the physics for dt (s).
     Return the car after the steps and whether it touched a wall in one."""
-    match car.drive:
-        case racecar.SpeedLoop(params=params):
-            target = float(speed_loop.target(params, drive.speed))
-        case racecar.Throttle():
-            raise ValueError("the driving demos drive a car with a speed loop")
-        case _:
-            assert_never(car.drive)
     limits = contract.actuator_limits(scene.model, scene.car)
-    car = racecar.ask(car, SpeedAngle(target, drive.steer * limits.steer_rad))
+    car = racecar.ask_share(car, drive.speed, drive.steer * limits.steer_rad)
     touched = False
     end = data.time + dt
     while data.time < end:

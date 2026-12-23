@@ -47,8 +47,33 @@ class DerivedParams:
     model: ModelParams
     lidar: LidarParams
     encoder: HallEncoderParams
+    throttle: ThrottleParams
     start_max_speed: float
     """The share of full throttle that racecar_core's speed 1 sends."""
+
+
+@dataclass(frozen=True)
+class ThrottleParams:
+    """The steady speed that the car's drive holds at a throttle t in [-1, 1]:
+    sign(t) * (floor + slope * |t|), and 0 at 0."""
+
+    floor: float
+    """The speed (m/s) that the smallest throttle holds."""
+    slope: float
+    """What a throttle of 1 adds to it (m/s)."""
+
+    def __post_init__(self) -> None:
+        if not self.floor >= 0.0:
+            raise ValueError(f"floor must be >= 0 m/s, not {self.floor}")
+        if not self.slope > 0.0:
+            raise ValueError(f"slope must be > 0 m/s, not {self.slope}")
+
+
+def throttle_params(spec: RacecarNeoV2) -> ThrottleParams:
+    """A least-squares line through the measured steady speeds."""
+    table = spec.drive.steady_speed.value
+    slope, floor = np.polyfit([a.command for a in table], [a.value for a in table], 1)
+    return ThrottleParams(floor=float(floor), slope=float(slope))
 
 
 def derive(spec: RacecarNeoV2) -> DerivedParams:
@@ -56,6 +81,7 @@ def derive(spec: RacecarNeoV2) -> DerivedParams:
         model=model(spec),
         lidar=lidar_params(spec),
         encoder=encoder_params(spec),
+        throttle=throttle_params(spec),
         start_max_speed=spec.drive.start_max_speed.value,
     )
 
@@ -334,18 +360,11 @@ def throttle_map(spec: RacecarNeoV2) -> tuple[float, float]:
     """The motor's ctrl at a throttle t != 0, sign(t) * (step + slope * |t|),
     as (slope, step): the speed it holds is ctrl less the drags over the
     gain, so ctrl is set above the steady speed by that much."""
-    floor, slope = steady_speed_line(spec)
+    held = throttle_params(spec)
     brake, drag = coast_drag(spec)
     gain = spec.drive.gain.value
-    return (slope * (1 + drag / gain), floor * (1 + drag / gain) + brake / gain)
-
-
-def steady_speed_line(spec: RacecarNeoV2) -> tuple[float, float]:
-    """The steady speed (m/s) at a throttle t > 0 as floor + slope * t: a
-    least-squares line through the measured steady speeds."""
-    table = spec.drive.steady_speed.value
-    slope, floor = np.polyfit([a.command for a in table], [a.value for a in table], 1)
-    return float(floor), float(slope)
+    loss = 1 + drag / gain
+    return (held.slope * loss, held.floor * loss + brake / gain)
 
 
 def coast_drag(spec: RacecarNeoV2) -> tuple[float, float]:

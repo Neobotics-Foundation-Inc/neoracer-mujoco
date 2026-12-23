@@ -15,6 +15,7 @@ from cases import case
 from examples.driving import Drive, Rates, Shaping, apply_and_step, next_drive
 from neoracer_mujoco import assets, collision, contract, racecar, speed_loop
 from neoracer_mujoco.control import SpeedAngle
+from neoracer_spec.derive import SpeedLoopParams
 from neoracer_spec.neoracer import NEORACER
 
 LOOP = os.path.join(assets.TRACK_DIR, "loop_corridor.xml")
@@ -137,8 +138,8 @@ def test_a_frame_says_whether_the_car_touched_a_wall_in_any_step():
     framed_car = racecar.start(CAR, scene, framed)
     stepped_car = racecar.start(CAR, scene, stepped)
     hit = Drive(speed=1.0, steer=1.0)
-    assert CAR.speed_loop is not None
-    full = float(speed_loop.target(CAR.speed_loop, 1.0))
+    assert isinstance(CAR.drive, SpeedLoopParams)
+    full = float(speed_loop.target(CAR.drive, 1.0))
     lock = contract.actuator_limits(model, car).steer_rad
     said, touched = [], []
     for _ in range(round(3.0 / DT)):
