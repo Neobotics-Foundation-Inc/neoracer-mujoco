@@ -274,20 +274,23 @@ def _median_filter(
     """Replace each range with the median of the ranges within
     outlier_window_deg of its angle. The window is an angle, not a beam
     count, so a sparse scan has fewer neighbors in the window. A range with
-    no other range in its window does not change."""
+    no other range in its window does not change. In a window of an even
+    count it is the farther of the middle two, not their mean: the mean of a
+    range and a no return is neither."""
     window_rad = math.radians(params.outlier_window_deg)
     out = ranges_m.copy()
     # Limit: searchsorted needs ascending angles. If a sensor gives another
     # order, sort the scan by angle before step().
     lo = np.searchsorted(angles_rad, angles_rad - window_rad, side="left")
     count = np.searchsorted(angles_rad, angles_rad + window_rad, side="right") - lo
-    # np.median works on rows of equal length, so the filter takes the beams
+    # np.partition works on rows of equal length, so the filter takes the beams
     # with the same window length together. A scan has only a few window
     # lengths: one or two in the middle, and shorter ones at the two ends.
     for length in np.unique(count[count > 1]):
         beams = np.flatnonzero(count == length)
         windows = ranges_m[lo[beams, None] + np.arange(length)]
-        out[beams] = np.median(windows, axis=1)
+        middle = length // 2
+        out[beams] = np.partition(windows, middle, axis=1)[:, middle]
     return out
 
 
