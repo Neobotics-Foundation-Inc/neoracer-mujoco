@@ -12,7 +12,7 @@ from typing import assert_never
 import numpy as np
 import pytest
 
-from examples.wall_follower_vs.dense_lidar import DenseLidarParams, Scan, scan_angles
+from examples.wall_follower_vs.scans import Scan, ahead, car_params, scan_angles
 from examples.wall_follower_vs.synthetic_scenes import (
     Segment,
     cast_scan,
@@ -34,18 +34,19 @@ from examples.wall_follower_vs.vehicle_space_controller import (
     score_region,
     step,
 )
-from neoracer_mujoco import assets
+from neoracer_mujoco import assets, lidar
 from neoracer_mujoco.control.wall_following import Side
 
 PARAMS = VsParams(car=car_geometry(assets.load()))
 TABLE = arc_table(PARAMS)
 DT = 1.0 / 30.0
 """One tick at 30 Hz (s)."""
-RESOLUTIONS = [24, 270, 540, 1080]
+RESOLUTIONS = [32, 360, 720, 1440]
+"""Slots in a turn of the LiDAR."""
 
 
 def _scan(walls: list[Segment], n: int) -> Scan:
-    return cast_scan(walls, DenseLidarParams(n_beams=n), PARAMS.car.lidar_xy_m)
+    return cast_scan(walls, car_params(n).lidar, PARAMS.car.lidar_xy_m)
 
 
 def _mirror(walls: list[Segment]) -> list[Segment]:
@@ -189,10 +190,10 @@ def test_single_outlier_changes_target_at_most_one_slew_step():
 
 
 def test_no_path_keeps_state_and_recovers_toward_closer_option():
-    lidar = DenseLidarParams(n_beams=270)
+    params = car_params(360).lidar
     state = VsState()
     angles, ranges = gap_ring_scan(
-        lidar, gap_centers_deg=[-8.0], gap_half_width_deg=5.0
+        params, gap_centers_deg=[-8.0], gap_half_width_deg=5.0
     )
     for _ in range(15):
         state, result = step(PARAMS, state, angles, ranges, DT)
@@ -200,7 +201,7 @@ def test_no_path_keeps_state_and_recovers_toward_closer_option():
 
     # A barrier 0.03 m away in every direction blocks every arc.
     blocked = gap_ring_scan(
-        lidar, gap_centers_deg=[], gap_half_width_deg=0.0, barrier_range_m=0.03
+        params, gap_centers_deg=[], gap_half_width_deg=0.0, barrier_range_m=0.03
     )
     for _ in range(5):
         new_state, result = step(PARAMS, state, *blocked, DT)
@@ -209,7 +210,7 @@ def test_no_path_keeps_state_and_recovers_toward_closer_option():
         assert new_state == state, "a NoPath tick must not change the state"
 
     reopened = gap_ring_scan(
-        lidar, gap_centers_deg=[-9.0, 18.0], gap_half_width_deg=4.0
+        params, gap_centers_deg=[-9.0, 18.0], gap_half_width_deg=4.0
     )
     _, result = step(PARAMS, state, *reopened, DT)
     assert isinstance(result, Driving)
@@ -237,7 +238,20 @@ def test_arc_spacing_is_at_most_arc_sample_ds():
 
 
 def test_a_single_beam_points_forward():
-    assert scan_angles(DenseLidarParams(n_beams=1)).tolist() == [0.0]
+    assert scan_angles(car_params(1).lidar).tolist() == [0.0]
+
+
+def test_ahead_gives_each_slot_its_angle_from_the_left():
+    """A scan whose slots hold their own bearings, clockwise from the front,
+    gives back the angles, ascending and + = left, of the slots that the
+    LiDAR sees and of no other."""
+    for n in RESOLUTIONS:
+        params = car_params(n).lidar
+        angles, ranges = ahead(params, lidar.bearings(params))
+        np.testing.assert_allclose((-ranges + np.pi) % (2 * np.pi) - np.pi, angles)
+        assert np.all(np.diff(angles) > 0), n
+        assert len(angles) == lidar.visible(params).sum(), n
+        np.testing.assert_array_equal(angles, -angles[::-1], err_msg=str(n))
 
 
 def _random_scan(rng: np.random.Generator, n: int) -> Scan:
@@ -290,7 +304,7 @@ def test_obstacle_points_are_in_the_car_frame_wherever_the_lidar_is():
     for lidar_xy_m in [(0.0, 0.0), (-0.0442, 0.0), (0.1, -0.05)]:
         car = replace(PARAMS.car, lidar_xy_m=lidar_xy_m)
         params = replace(PARAMS, car=car, outlier_window_deg=0.1)
-        angles, ranges = cast_scan(wall, DenseLidarParams(n_beams=360), lidar_xy_m)
+        angles, ranges = cast_scan(wall, car_params(480).lidar, lidar_xy_m)
         x, y = obstacle_points(params, angles, ranges)
         assert len(x) > 10, lidar_xy_m
         np.testing.assert_allclose(x, 0.4, atol=1e-9, err_msg=str(lidar_xy_m))

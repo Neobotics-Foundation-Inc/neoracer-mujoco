@@ -6,8 +6,8 @@ lap of assets/tracks/loop_corridor.xml, a ring track with chamfered corners.
 The trials are not part of the test suite, which must stay fast and
 deterministic (AGENTS.md). Run them by hand from the repository root:
 
-    python -m examples.wall_follower_vs.trials --track loop_corridor.xml --n 1080 --trials 1 --verbose
-    python -m examples.wall_follower_vs.trials --track straight_corridor.xml --n 1080 --trials 10
+    python -m examples.wall_follower_vs.trials --track loop_corridor.xml --trials 1 --verbose
+    python -m examples.wall_follower_vs.trials --track straight_corridor.xml --trials 10
 
 Frame: +X forward, +Y left, +Z up. A lap is measured by the angle of the car's
 position about the world origin, + = counterclockwise.
@@ -25,14 +25,8 @@ from typing import assert_never, get_args
 import mujoco
 import numpy as np
 
-from examples.wall_follower_vs.dense_lidar import (
-    DenseLidarParams,
-    LidarMount,
-    Scan,
-    cast_dense_lidar,
-    lidar_mount,
-)
 from examples.wall_follower_vs.report_utils import Outcome, outcome_header
+from examples.wall_follower_vs.scans import SLOTS, Scan, ahead, car_params
 from examples.wall_follower_vs.scene_utils import TrackName, load_track_scene
 from examples.wall_follower_vs.vehicle_space_controller import (
     Driving,
@@ -48,17 +42,14 @@ from examples.wall_follower_vs.vehicle_space_controller import (
 from neoracer_mujoco import collision, racecar, sim
 from neoracer_mujoco.sampling import Key
 from neoracer_mujoco.scene import Car, Scene
-from neoracer_spec.neoracer import NEORACER
 
 
 @dataclass(frozen=True)
 class Driver:
-    """The wall follower on a scene: its LiDAR, its params, and the physics
-    steps of one control period."""
+    """The wall follower on a scene: its params, and the physics steps of one
+    control period."""
 
     scene: Scene
-    mount: LidarMount
-    lidar: DenseLidarParams
     params: VsParams
     dt: float
     """One control period (s)."""
@@ -66,12 +57,10 @@ class Driver:
     """The physics steps in a control period."""
 
 
-def driver(scene: Scene, lidar: DenseLidarParams, control_hz: float) -> Driver:
+def driver(scene: Scene, control_hz: float) -> Driver:
     dt = 1.0 / control_hz
     return Driver(
         scene=scene,
-        mount=lidar_mount(scene),
-        lidar=lidar,
         params=VsParams(car=car_geometry(scene)),
         dt=dt,
         steps=max(1, round(dt / float(scene.model.opt.timestep))),
@@ -82,34 +71,31 @@ def driver(scene: Scene, lidar: DenseLidarParams, control_hz: float) -> Driver:
 class Tick:
     """One control period: the scan, the car and the controller's state and
     result after it, the physics steps in which the car touched a wall, and
-    the wall-clock time of the ray cast and of step()."""
+    the wall-clock time of step()."""
 
     scan: Scan
     racer: racecar.CarState
     state: VsState
     result: Driving | NoPath
     contact_steps: int
-    raycast_ms: float
     compute_ms: float
 
 
 def tick(
     d: Driver, data: mujoco.MjData, racer: racecar.CarState, state: VsState
 ) -> Tick:
-    """Scan, run the controller, and step the physics for one control
-    period with its command, whose speed the car's speed loop holds.
-    watch_loop.py runs the same tick."""
-    model, car = d.scene.model, d.scene.car
+    """Run the controller on the last turn that the car's LiDAR completed,
+    and step the physics for one control period with its command, whose speed
+    the car's speed loop holds. watch_loop.py runs the same tick."""
+    scan = ahead(racer.lidar.params, racer.lidar.state.scan)
     t0 = time.perf_counter()
-    scan = cast_dense_lidar(model, data, d.mount, d.lidar)
-    t1 = time.perf_counter()
     state, result = step(d.params, state, *scan, d.dt)
-    t2 = time.perf_counter()
+    t1 = time.perf_counter()
     racer = racecar.ask(racer, result.command)
     contact_steps = 0
     for _ in range(d.steps):
         racer = racecar.step(d.scene, data, racer)
-        if collision.car_touches_wall(data, car):
+        if collision.car_touches_wall(data, d.scene.car):
             contact_steps += 1
     return Tick(
         scan=scan,
@@ -117,8 +103,7 @@ def tick(
         state=state,
         result=result,
         contact_steps=contact_steps,
-        raycast_ms=(t1 - t0) * 1000.0,
-        compute_ms=(t2 - t1) * 1000.0,
+        compute_ms=(t1 - t0) * 1000.0,
     )
 
 
@@ -288,10 +273,9 @@ class TrialResult:
     """The largest change of the target in one tick."""
     region_switches: int
     """The ticks at which the start of the selected region changed."""
-    raycast_times_ms: tuple[float, ...]
-    """The wall-clock time of the ray cast at each tick."""
     compute_times_ms: tuple[float, ...]
-    """The wall-clock time of step() at each tick."""
+    """The wall-clock time of step() at each tick, which must fit in one
+    control period."""
     obstacle_point_counts: tuple[int, ...]
     """The count of obstacle points at each tick (see
     vehicle_space_controller.obstacle_points)."""
@@ -303,12 +287,6 @@ class TrialResult:
     @property
     def longest_no_path_ticks(self) -> int:
         return max((e.duration_ticks for e in self.no_path_events), default=0)
-
-    @property
-    def tick_times_ms(self) -> np.ndarray:
-        """Ray cast time plus step() time at each tick. Both must fit in one
-        control period."""
-        return np.asarray(self.raycast_times_ms) + np.asarray(self.compute_times_ms)
 
 
 def _no_path_events(
@@ -336,7 +314,7 @@ def _starts(flags: Sequence[bool]) -> list[int]:
 
 def run_trial(
     scene: Scene,
-    lidar: DenseLidarParams,
+    car_params: racecar.CarParams,
     seed: int,
     params: TrialParams,
     verbose: bool = False,
@@ -349,10 +327,10 @@ def run_trial(
     data = sim.settle(model)
     sim.perturb_spawn(model, data, car, Key(seed))
 
-    d = driver(scene, lidar, params.control_hz)
+    d = driver(scene, params.control_hz)
     max_ticks = int(params.max_sim_time_s / d.dt)
 
-    racer = racecar.start(racecar.params(NEORACER), scene, data)
+    racer = racecar.start(car_params, scene, data)
     state = VsState()
     position = _position(goal, data, car)
     progress = 0.0
@@ -367,7 +345,6 @@ def run_trial(
     prev_region_key: int | None = None
     min_sensed_range_m = math.inf
     min_straight_clear_m = math.inf
-    raycast_times_ms: list[float] = []
     compute_times_ms: list[float] = []
     obstacle_point_counts: list[int] = []
     prev_label = "driving"
@@ -377,7 +354,6 @@ def run_trial(
     for i in range(max_ticks):
         t = tick(d, data, racer, state)
         racer, state, result = t.racer, t.state, t.result
-        raycast_times_ms.append(t.raycast_ms)
         compute_times_ms.append(t.compute_ms)
         # step() computes the same points. This second call only counts them.
         obstacle_point_counts.append(len(obstacle_points(d.params, *t.scan)[0]))
@@ -475,7 +451,6 @@ def run_trial(
             float(np.max(np.abs(np.diff(targets)))) if len(targets) > 1 else 0.0
         ),
         region_switches=region_switches,
-        raycast_times_ms=tuple(raycast_times_ms),
         compute_times_ms=tuple(compute_times_ms),
         obstacle_point_counts=tuple(obstacle_point_counts),
     )
@@ -484,7 +459,7 @@ def run_trial(
 def summarize(results: Sequence[TrialResult]) -> None:
     print(outcome_header([r.outcome for r in results]))
     for r in results:
-        tick_ms = r.tick_times_ms
+        tick_ms = np.asarray(r.compute_times_ms)
         print(
             f"  seed {r.seed}: {r.outcome:9s} goal={r.fraction:5.2f} "
             f"t={r.sim_time_s:5.1f}s "
@@ -525,7 +500,7 @@ class TickTimeStats:
 def tick_time_stats(
     results: Sequence[TrialResult], params: TrialParams
 ) -> TickTimeStats:
-    all_ms = np.concatenate([r.tick_times_ms for r in results])
+    all_ms = np.concatenate([np.asarray(r.compute_times_ms) for r in results])
     return TickTimeStats(
         n_ticks=len(all_ms),
         mean_ms=float(np.mean(all_ms)),
@@ -559,7 +534,7 @@ def deadline_misses(
     results: Sequence[TrialResult], params: TrialParams
 ) -> DeadlineMisses:
     points = np.concatenate([np.asarray(r.obstacle_point_counts) for r in results])
-    ms = np.concatenate([r.tick_times_ms for r in results])
+    ms = np.concatenate([np.asarray(r.compute_times_ms) for r in results])
     seeds = np.concatenate([np.full(len(r.compute_times_ms), r.seed) for r in results])
     miss = ms > params.deadline_ms
     return DeadlineMisses(
@@ -574,7 +549,9 @@ def deadline_misses(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--track", required=True, choices=get_args(TrackName.__value__))
-    parser.add_argument("--n", type=int, required=True, help="LiDAR beam count")
+    parser.add_argument(
+        "--slots", type=int, default=SLOTS, help="slots in a turn of the LiDAR"
+    )
     parser.add_argument("--trials", type=int, default=10)
     parser.add_argument("--seed0", type=int, default=0, help="seed of the first trial")
     parser.add_argument("--verbose", action="store_true", help="print each tick")
@@ -582,16 +559,16 @@ def main() -> None:
     args = parser.parse_args()
 
     scene = load_track_scene(args.track)
-    lidar = DenseLidarParams(n_beams=args.n)
+    car = car_params(args.slots)
     params = TRIALS[args.track]
     results = [
-        run_trial(scene, lidar, args.seed0 + i, params, args.verbose, args.log_every)
+        run_trial(scene, car, args.seed0 + i, params, args.verbose, args.log_every)
         for i in range(args.trials)
     ]
     summarize(results)
     stats = tick_time_stats(results, params)
     print(
-        f"tick time (N={args.n}, {stats.n_ticks} ticks): mean={stats.mean_ms:.2f}ms "
+        f"tick time ({args.slots} slots, {stats.n_ticks} ticks): mean={stats.mean_ms:.2f}ms "
         f"median={stats.median_ms:.2f}ms p95={stats.p95_ms:.2f}ms "
         f"p99={stats.p99_ms:.2f}ms max={stats.max_ms:.2f}ms "
         f"over_{params.deadline_ms:.1f}ms={stats.pct_over_deadline:.2f}%"

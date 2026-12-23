@@ -4,7 +4,7 @@ The script runs many seeded trials of trials.run_trial(), saves the
 raw results in a pickle file, and prints the failures, contacts, NoPath
 events, lap times and tick times. Run it by hand from the repository root:
 
-    python -m examples.wall_follower_vs.loop_robustness --n 1080 --trials 100
+    python -m examples.wall_follower_vs.loop_robustness --trials 100
 """
 
 import argparse
@@ -15,8 +15,8 @@ from typing import Literal, assert_never
 
 import numpy as np
 
-from examples.wall_follower_vs.dense_lidar import DenseLidarParams
 from examples.wall_follower_vs.report_utils import outcome_header
+from examples.wall_follower_vs.scans import SLOTS, car_params
 from examples.wall_follower_vs.scene_utils import load_track_scene
 from examples.wall_follower_vs.trials import (
     TRIALS,
@@ -197,16 +197,6 @@ def report(
         f">{trial_params.slow_tick_ms:.0f}ms: {stats.pct_over_slow:.3f}%  "
         f">{trial_params.very_slow_tick_ms:.0f}ms: {stats.pct_over_very_slow:.3f}%"
     )
-    raycast = np.concatenate([np.asarray(r.raycast_times_ms) for r in results])
-    compute = np.concatenate([np.asarray(r.compute_times_ms) for r in results])
-    print(
-        f"ray cast only: mean={raycast.mean():.2f}ms "
-        f"median={np.median(raycast):.2f}ms max={raycast.max():.2f}ms"
-    )
-    print(
-        f"step only: mean={compute.mean():.2f}ms "
-        f"median={np.median(compute):.2f}ms max={compute.max():.2f}ms"
-    )
 
     misses = deadline_misses(results, trial_params)
     seeds = misses.seeds_with_misses
@@ -224,7 +214,9 @@ def report(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--n", type=int, default=1080, help="LiDAR beam count")
+    parser.add_argument(
+        "--slots", type=int, default=SLOTS, help="slots in a turn of the LiDAR"
+    )
     parser.add_argument("--trials", type=int, default=100)
     parser.add_argument("--seed0", type=int, default=0, help="seed of the first trial")
     parser.add_argument(
@@ -235,11 +227,11 @@ def main() -> None:
     args = parser.parse_args()
 
     scene = load_track_scene("loop_corridor.xml")
-    lidar = DenseLidarParams(n_beams=args.n)
+    car = car_params(args.slots)
     trial_params = TRIALS["loop_corridor.xml"]
     results: list[TrialResult] = []
     for seed in range(args.seed0, args.seed0 + args.trials):
-        r = run_trial(scene, lidar, seed, trial_params)
+        r = run_trial(scene, car, seed, trial_params)
         results.append(r)
         print(
             f"seed {seed:3d}: {r.outcome:9s} lap={r.fraction:5.2f} "
