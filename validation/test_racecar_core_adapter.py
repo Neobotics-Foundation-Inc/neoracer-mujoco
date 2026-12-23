@@ -20,6 +20,7 @@ import pytest
 from neoracer_mujoco import Scene, assets, contract, lidar, sim
 from neoracer_mujoco.racecar import params
 from neoracer_mujoco.racecar_core_adapter import MujocoRacecar
+from neoracer_mujoco.scene import actuator_limits
 from neoracer_spec.derive import derive
 from neoracer_spec.derive_v2 import ThrottleParams
 from neoracer_spec.neoracer import NEORACER
@@ -53,7 +54,7 @@ def test_drive_writes_clipped_and_scaled_commands(scene):
     -clip(angle, -1, 1) * steer_rad to the steer servo. The minus sign
     changes the racecar_core steer sign to the contract.py sign. A new drive
     has max_speed 1, and stop() writes 0 to both."""
-    limits = contract.actuator_limits(scene.model, scene.car)
+    limits = actuator_limits(scene.model, scene.car)
     a, b, c = contract.throttle_map(scene.model, scene.car.drive)
     data = mujoco.MjData(scene.model)
     no_loop = copy.replace(params(NEORACER), drive=ThrottleParams(floor=0.0, slope=1.0))
@@ -83,7 +84,7 @@ def test_with_a_speed_loop_set_speed_angle_asks_for_a_speed(scene):
     clip(max_speed, 0, 1) * max_speed and writes the steer at once. The
     throttle stays where the loop last set it, neutral on a new drive, until
     the loop's next tick. stop() asks for 0 and centers the steering."""
-    limits = contract.actuator_limits(scene.model, scene.car)
+    limits = actuator_limits(scene.model, scene.car)
     data = mujoco.MjData(scene.model)
     drive = MujocoRacecar(scene, data, params(NEORACER)).drive
     grid = np.linspace(-2.0, 2.0, 17)

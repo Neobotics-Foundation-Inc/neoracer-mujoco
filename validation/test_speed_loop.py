@@ -12,8 +12,9 @@ import numpy as np
 import pytest
 from cases import case
 
-from neoracer_mujoco import contract, load, racecar, sim, speed_loop
+from neoracer_mujoco import load, racecar, sim, speed_loop
 from neoracer_mujoco.racecar_core_adapter import MujocoRacecar
+from neoracer_mujoco.scene import actuator_limits
 from neoracer_spec.derive import (
     SPEED_LOOP_NONNEGATIVE,
     SPEED_LOOP_POSITIVE,
@@ -270,6 +271,6 @@ def test_the_car_holds_the_speed_that_a_program_asks_for():
             if speed < 1.0:
                 assert ground == pytest.approx(target, abs=0.15)
             else:
-                full = contract.actuator_limits(scene.model, scene.car).voltage
+                full = actuator_limits(scene.model, scene.car).voltage
                 assert ground < target
                 assert float(data.bind_scalar(scene.car.drive).ctrl[0]) == full

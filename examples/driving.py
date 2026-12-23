@@ -9,7 +9,7 @@ on the real car.
 Frame: +X forward, +Y left, +Z up. An input and a Drive are in [-1, 1]:
 + speed = forward, + steer = left, and 1 is the car's full speed
 (racecar.ask_share) or full lock, the car's steer limit
-(contract.actuator_limits).
+(scene.actuator_limits).
 
     shaping, drive = Shaping(...), Drive()
     car = racecar.start(racecar.params(NEORACER), scene, data)
@@ -24,8 +24,8 @@ import mujoco
 import numpy as np
 import numpy.typing as npt
 
-from neoracer_mujoco import assets, collision, contract, racecar
-from neoracer_mujoco.scene import Car, Scene
+from neoracer_mujoco import assets, collision, racecar
+from neoracer_mujoco.scene import Car, Scene, actuator_limits
 
 
 @dataclass(frozen=True)
@@ -86,7 +86,7 @@ def apply_and_step(
     """Ask car for drive, a speed of 1 its full speed and a
     steer of 1 the car's steer limit, and step the physics for dt (s).
     Return the car after the steps and whether it touched a wall in one."""
-    limits = contract.actuator_limits(scene.model, scene.car)
+    limits = actuator_limits(scene.model, scene.car)
     car = racecar.ask_share(car, drive.speed, drive.steer * limits.steer_rad)
     touched = False
     end = data.time + dt

@@ -12,10 +12,9 @@ import importlib
 import pytest
 
 from neoracer_mujoco.assets import Entry
-from neoracer_mujoco.contract import ActuatorLimits
 from neoracer_mujoco.control.steering import ControlCommand
 from neoracer_mujoco.physics import Physics
-from neoracer_mujoco.scene import Car, Scene
+from neoracer_mujoco.scene import ActuatorLimits, Car, Scene
 from neoracer_mujoco.sensors import CarSensors
 from neoracer_mujoco.sim import SpawnRange
 from neoracer_mujoco.track_generation import Track
@@ -40,8 +39,8 @@ USED_BY_NEORACER_RL = (
     "neoracer_mujoco.batch.read",
     "neoracer_mujoco.batch.readings",
     "neoracer_mujoco.collision.car_touches_wall",
-    "neoracer_mujoco.contract.actuator_limits",
-    "neoracer_mujoco.contract.wheel_radius",
+    "neoracer_mujoco.scene.actuator_limits",
+    "neoracer_mujoco.scene.wheel_radius",
     "neoracer_mujoco.control.PDState",
     "neoracer_mujoco.control.SpeedAngle",
     "neoracer_mujoco.control.steering.ControlCommand",

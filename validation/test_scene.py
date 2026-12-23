@@ -13,9 +13,9 @@ import pytest
 from cases import case
 from scenes import reversed_car, two_cars
 
-from neoracer_mujoco import Scene, assets, contract, sensors, sim
+from neoracer_mujoco import Scene, assets, sensors, sim
 from neoracer_mujoco.control.steering import ControlCommand
-from neoracer_mujoco.scene import compile_scene
+from neoracer_mujoco.scene import actuator_limits, compile_scene
 from neoracer_spec import names
 
 
@@ -40,7 +40,7 @@ def test_apply_command_writes_each_named_actuator():
                 scene.car, data, ControlCommand(throttle=throttle, steer=steer)
             )
             motor = scene.spec.actuator(names.DRIVE_ACTUATOR)
-            voltage = contract.actuator_limits(scene.model, scene.car).voltage
+            voltage = actuator_limits(scene.model, scene.car).voltage
             assert data.bind_scalar(motor).ctrl[0] == throttle * voltage
             steer_servo = scene.spec.actuator(names.STEER_ACTUATOR)
             assert data.bind_scalar(steer_servo).ctrl[0] == steer

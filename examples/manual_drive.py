@@ -28,7 +28,7 @@ Actuators (see neoracer_mujoco.contract):
   motor             = terminal voltage (V), + = forward; the firmware's speed
                       loop (racecar.py) sets it to hold the speed asked for
   steer_servo       = target angle (rad), + = left, up to the car's full lock
-                      (contract.actuator_limits)
+                      (scene.actuator_limits)
 """
 
 import argparse
@@ -50,8 +50,8 @@ from examples.driving import (
     load_scene,
     next_drive,
 )
-from neoracer_mujoco import assets, collision, contract, racecar, sensors
-from neoracer_mujoco.scene import Scene
+from neoracer_mujoco import assets, collision, racecar, sensors
+from neoracer_mujoco.scene import Scene, wheel_radius
 from neoracer_spec.neoracer import NEORACER
 
 
@@ -181,9 +181,7 @@ def drive(scene: Scene, params: ManualDriveParams) -> None:
 
         hud_accum += dt
         if hud_accum >= params.hud_period_s:
-            print_sensors(
-                sensors.read(car.sensors, data), contract.wheel_radius(model, car)
-            )
+            print_sensors(sensors.read(car.sensors, data), wheel_radius(model, car))
             hud_accum = 0.0
 
     glfw.terminate()

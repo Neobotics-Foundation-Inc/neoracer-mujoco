@@ -13,8 +13,9 @@ import pytest
 from cases import case
 
 from examples.driving import Drive, Rates, Shaping, apply_and_step, next_drive
-from neoracer_mujoco import assets, collision, contract, racecar, speed_loop
+from neoracer_mujoco import assets, collision, racecar, speed_loop
 from neoracer_mujoco.control import SpeedAngle
+from neoracer_mujoco.scene import actuator_limits
 from neoracer_spec.derive import SpeedLoopParams
 from neoracer_spec.neoracer import NEORACER
 
@@ -101,7 +102,7 @@ def test_a_steer_of_one_is_full_lock():
     """A held steer input of s in [-1, 1] sends s times the car's steer
     limit (rad) to its servo."""
     scene = assets.load()
-    lock = contract.actuator_limits(scene.model, scene.car).steer_rad
+    lock = actuator_limits(scene.model, scene.car).steer_rad
     for steer in (-1.0, -0.5, 0.5, 1.0):
         with case(steer):
             data = mujoco.MjData(scene.model)
@@ -140,7 +141,7 @@ def test_a_frame_says_whether_the_car_touched_a_wall_in_any_step():
     hit = Drive(speed=1.0, steer=1.0)
     assert isinstance(CAR.drive, SpeedLoopParams)
     full = float(speed_loop.target(CAR.drive, 1.0))
-    lock = contract.actuator_limits(model, car).steer_rad
+    lock = actuator_limits(model, car).steer_rad
     said, touched = [], []
     for _ in range(round(3.0 / DT)):
         framed_car, said_frame = apply_and_step(scene, framed, framed_car, hit, DT)
