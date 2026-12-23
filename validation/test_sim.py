@@ -13,6 +13,7 @@ import pytest
 from cases import case
 
 from neoracer_mujoco import assets, sim
+from neoracer_mujoco.sampling import Key
 
 LOOP = os.path.join(assets.TRACK_DIR, "loop_corridor.xml")
 
@@ -27,7 +28,7 @@ def test_settling_data_again_is_settling_new_data():
     state of a new one."""
     scene = assets.compose(mujoco.MjSpec.from_file(LOOP), visuals=False)
     used = sim.settle(scene.model)
-    sim.perturb_spawn(scene.model, used, scene.car, np.random.default_rng(0))
+    sim.perturb_spawn(scene.model, used, scene.car, Key(0))
     again = sim.settle(scene.model, used)
     assert again is used
     np.testing.assert_array_equal(again.qpos, sim.settle(scene.model).qpos)
@@ -44,8 +45,8 @@ def test_a_spawn_range_that_is_not_a_range_is_refused():
 
 
 def test_a_spawn_moves_the_car_square_to_its_heading_and_turns_it():
-    """The car moves by the first draw from rng along its left, whichever
-    way its start faces, and turns by the second."""
+    """The car moves by the lateral of the move that its key names along its
+    left, whichever way its start faces, and turns by the yaw."""
     for turn in (0.0, 90.0, -135.0):  # degrees, the start's heading
         with case(turn):
             track = mujoco.MjSpec.from_file(LOOP)
@@ -57,19 +58,17 @@ def test_a_spawn_moves_the_car_square_to_its_heading_and_turns_it():
             before = data.bind_scalar(scene.car.joint).qpos.copy()
             heading = _heading(data, scene.car)
             spawn = sim.SpawnRange(resettle=0.0)
-            sim.perturb_spawn(
-                scene.model, data, scene.car, np.random.default_rng(3), spawn
-            )
-            draws = np.random.default_rng(3)
-            lateral = draws.uniform(-spawn.lateral, spawn.lateral)
-            yaw = draws.uniform(-spawn.yaw, spawn.yaw)
+            sim.perturb_spawn(scene.model, data, scene.car, Key(3), spawn)
+            move = sim.spawn_move(spawn).sample(Key(3))
+            assert 0.0 < abs(move.lateral) <= spawn.lateral
+            assert 0.0 < abs(move.yaw) <= spawn.yaw
             after = data.bind_scalar(scene.car.joint).qpos
             left = np.array([-math.sin(heading), math.cos(heading)])
             np.testing.assert_allclose(
-                after[:2] - before[:2], lateral * left, atol=1e-12
+                after[:2] - before[:2], move.lateral * left, atol=1e-12
             )
             assert math.remainder(
-                _heading(data, scene.car) - heading - yaw, 2 * math.pi
+                _heading(data, scene.car) - heading - move.yaw, 2 * math.pi
             ) == pytest.approx(0.0, abs=1e-6)  # the turn is about the car's own Z
 
 
@@ -112,7 +111,7 @@ def test_a_spawn_moves_no_point_of_the_car_farther_than_its_reach():
                     ]
                 )
                 local = (points - before[0]) @ before[1]
-                sim.perturb_spawn(model, data, car, np.random.default_rng(seed), spawn)
+                sim.perturb_spawn(model, data, car, Key(seed), spawn)
                 moved = local @ data.xmat[root].reshape(3, 3).T + data.xpos[root]
                 gaps = np.linalg.norm((moved - points)[:, :2], axis=1)
                 farthest = max(farthest, float(gaps.max()))
@@ -132,9 +131,8 @@ def test_no_move_of_a_spawn_that_clears_the_walls_touches_a_wall():
     for seed in range(40):
         data = mujoco.MjData(scene.model)
         mujoco.mj_forward(scene.model, data)
-        rng = np.random.default_rng(seed)
-        for car in scene.cars:
-            sim.perturb_spawn(scene.model, data, car, rng, spawn)
+        for i, car in enumerate(scene.cars):
+            sim.perturb_spawn(scene.model, data, car, Key(seed).child(i), spawn)
         with case(seed):
             for car in scene.cars:
                 assert data.bind_scalar(car.truth.wall_contact).data[0] == 0

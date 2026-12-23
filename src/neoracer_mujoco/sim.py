@@ -14,8 +14,11 @@ from dataclasses import dataclass
 import mujoco
 import numpy as np
 
-from . import contract
+from neoracer_spec.distribution import Fixed, Uniform
+
+from . import contract, sampling
 from .command import ControlCommand
+from .sampling import Distribution, Key
 from .scene import Car, Scene
 
 SETTLE_TIME = 1.0
@@ -83,30 +86,54 @@ class SpawnRange:
                 raise ValueError(f"{name} must be finite and >= 0, not {value}")
 
 
+@dataclass(frozen=True)
+class Move:
+    """A move of a car off its start."""
+
+    lateral: float
+    """The move (m) along the car's left."""
+    yaw: float
+    """The turn (rad) about +Z."""
+
+
+def spawn_move(spawn: SpawnRange) -> Distribution[Move]:
+    """The distribution of the move within spawn: its lateral and its yaw are
+    independent."""
+
+    def within(bound: float) -> Distribution[float]:
+        return sampling.distribution(Uniform(-bound, bound) if bound else Fixed(0.0))
+
+    both = sampling.product([within(spawn.lateral), within(spawn.yaw)])
+    return both.map(lambda amounts: Move(*amounts))
+
+
 def perturb_spawn(
     model: mujoco.MjModel,
     data: mujoco.MjData,
     car: Car,
-    rng: np.random.Generator,
+    key: Key,
     spawn: SpawnRange = SpawnRange(),
 ) -> None:
+    """Move the car in data by the draw of spawn_move(spawn) that key names,
+    then step data for spawn.resettle."""
+    move_car(model, data, car, spawn_move(spawn).sample(key))
+    for _ in range(steps_in(spawn.resettle, model.opt.timestep)):
+        mujoco.mj_step(model, data)
+
+
+def move_car(model: mujoco.MjModel, data: mujoco.MjData, car: Car, move: Move) -> None:
     """Move the car in data sideways, square to its heading, and turn it
-    about +Z, by amounts drawn from rng in that order, then step data for
-    spawn.resettle."""
-    lateral = float(rng.uniform(-spawn.lateral, spawn.lateral))
-    yaw = float(rng.uniform(-spawn.yaw, spawn.yaw))
+    about +Z, then run mj_forward."""
     qpos = data.bind_scalar(car.joint).qpos  # (x, y, z, qw, qx, qy, qz), a view
     w, x, y, z = qpos[3:7]
     heading = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
-    qpos[0] -= lateral * math.sin(heading)
-    qpos[1] += lateral * math.cos(heading)
-    turn = np.array([math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)])
+    qpos[0] -= move.lateral * math.sin(heading)
+    qpos[1] += move.lateral * math.cos(heading)
+    turn = np.array([math.cos(move.yaw / 2), 0.0, 0.0, math.sin(move.yaw / 2)])
     quat = np.empty(4)
     mujoco.mju_mulQuat(quat, qpos[3:7], turn)
     qpos[3:7] = quat
     mujoco.mj_forward(model, data)
-    for _ in range(steps_in(spawn.resettle, model.opt.timestep)):
-        mujoco.mj_step(model, data)
 
 
 def spawn_reach(model: mujoco.MjModel, car: Car, spawn: SpawnRange) -> float:
