@@ -6,8 +6,9 @@ in validation/ run the conformance tests on it with no test edits. The tests
 pass only if the XML satisfies the requirements below.
 
 This module is the one source of truth for the interface. Code, examples and
-tests all read it. The sensors that a car must have are the fields of
-sensors.SensorReadings.
+tests all read it. The names of the elements are in neoracer_spec.names,
+which the car's XML is written from too. The sensors that a car must have are
+the fields of sensors.SensorReadings.
 
 Frame: +X forward, +Y left, +Z up.
 Actuators:
@@ -31,28 +32,18 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import mujoco
 
+from neoracer_spec import names
+
 if TYPE_CHECKING:  # scene.py imports this module
     from .scene import Car
 
-CAR_BODY = "chassis"
-"""The car's root body, with the free joint."""
-
-DRIVE_ACTUATOR = "motor"
-STEER_ACTUATOR = "steer_servo"
-REQUIRED_ACTUATORS = (DRIVE_ACTUATOR, STEER_ACTUATOR)
+REQUIRED_ACTUATORS = (names.DRIVE_ACTUATOR, names.STEER_ACTUATOR)
 THROTTLE_MAP_SIZE = 3
 """The count of an actuator's user numbers (a, b, c), if it has any. They give
 its ctrl for a throttle t in [-1, 1]: a t + b sign(t) + c |sign(t)|. Every
 actuator but the steer servo has them, except a motor that takes a share of
 its limit."""
 
-WHEEL_GEOMS = ("fl_wheel", "fr_wheel", "rl_wheel", "rr_wheel")
-"""The geoms that touch the ground, in the order fl, fr, rl, rr."""
-
-LIDAR_SITE = "lidar_mount"
-"""The site at the center of the spinning LiDAR (lidar.py). Its +X axis is the
-scan's bearing 0, and its XY plane is the plane the scan sweeps. Its user
-number is the field that the LiDAR sees (lidar_field)."""
 IMU_ACCEL_SENSOR = "imu_accel"
 """The specific force at the IMU (m/s²), in the car frame."""
 IMU_GYRO_SENSOR = "imu_gyro"

@@ -19,7 +19,7 @@ import sys
 from collections.abc import Mapping
 from types import MappingProxyType, ModuleType
 
-from neoracer_spec import derive, typescript
+from neoracer_spec import derive, names, typescript
 from neoracer_spec.neoracer import NEORACER
 
 from . import assets, contract, encoder, lidar, sensors, sim
@@ -28,16 +28,16 @@ HEADER = "// Written by python -m neoracer_mujoco.javascript. Do not edit.\n"
 
 SHARED: Mapping[str, ModuleType] = MappingProxyType(
     {
-        "CAR_BODY": contract,
+        "CAR_BODY": names,
         "START_SITE": assets,
         "CAR_PREFIX": assets,
-        "DRIVE_ACTUATOR": contract,
-        "STEER_ACTUATOR": contract,
-        "LIDAR_SITE": contract,
+        "DRIVE_ACTUATOR": names,
+        "STEER_ACTUATOR": names,
+        "LIDAR_SITE": names,
         "DRIVE_POS_SENSOR": contract,
         "IMU_ACCEL_SENSOR": contract,
         "IMU_GYRO_SENSOR": contract,
-        "WHEEL_GEOMS": contract,
+        "WHEEL_GEOMS": names,
         "NO_RETURN": sensors,
         "SLOT_EPS": lidar,
         "FIELD_EPS": contract,

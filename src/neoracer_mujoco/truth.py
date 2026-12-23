@@ -39,7 +39,7 @@ from typing import TypedDict
 import mujoco
 import numpy as np
 
-from . import contract
+from neoracer_spec import names
 
 WALLS_BODY = "walls"
 POS = "truth_pos"
@@ -47,7 +47,7 @@ ZAXIS = "truth_zaxis"
 WALL_CONTACT = "truth_wall_contact"
 CAR_CONTACT = "truth_contact_"
 """The car_contact sensor of the cars behind prefixes p and q, in the
-scene's order, is named p + CAR_CONTACT + q + contract.CAR_BODY."""
+scene's order, is named p + CAR_CONTACT + q + names.CAR_BODY."""
 
 
 @dataclass(frozen=True)
@@ -65,7 +65,7 @@ class TruthSensors:
 
 def add_sensors(spec: mujoco.MjSpec, prefixes: Sequence[str] = ("",)) -> None:
     """Add to spec the truth sensors of the car behind each of prefixes, whose
-    root body is prefix + contract.CAR_BODY, a car_contact sensor for each two
+    root body is prefix + names.CAR_BODY, a car_contact sensor for each two
     of them, and an empty walls body if spec has none. A truth sensor that
     spec already has stays, so the spec of a Scene can be compiled again.
     Raise ValueError if spec has a sensor with the name of a truth sensor but
@@ -132,7 +132,7 @@ def _sensors(prefixes: Sequence[str]) -> list[_Sensor]:
     found = [1 << mujoco.mjtConDataField.mjCONDATA_FOUND.value, 0, 1]
     sensors: list[_Sensor] = []
     for p in prefixes:
-        car = p + contract.CAR_BODY
+        car = p + names.CAR_BODY
         sensors += [
             {
                 "name": p + POS,
@@ -161,9 +161,9 @@ def _sensors(prefixes: Sequence[str]) -> list[_Sensor]:
             "name": _car_contact(p, q),
             "type": contact,
             "objtype": xbody,
-            "objname": p + contract.CAR_BODY,
+            "objname": p + names.CAR_BODY,
             "reftype": xbody,
-            "refname": q + contract.CAR_BODY,
+            "refname": q + names.CAR_BODY,
             "intprm": found,
         }
         for p, q in itertools.combinations(prefixes, 2)
@@ -172,7 +172,7 @@ def _sensors(prefixes: Sequence[str]) -> list[_Sensor]:
 
 
 def _car_contact(p: str, q: str) -> str:
-    return p + CAR_CONTACT + q + contract.CAR_BODY
+    return p + CAR_CONTACT + q + names.CAR_BODY
 
 
 _SETTINGS = (

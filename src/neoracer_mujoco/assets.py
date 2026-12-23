@@ -36,14 +36,13 @@ from typing import assert_never
 import mujoco
 import numpy as np
 
-from neoracer_spec import derive_v2, mjcf
+from neoracer_spec import derive_v2, mjcf, names
 from neoracer_spec.cars import CarSpec
 from neoracer_spec.derive import derive
 from neoracer_spec.neoracer import NEORACER
 from neoracer_spec.racecar_neo_v2 import RACECAR_NEO_V2, RacecarNeoV2
 from neoracer_spec.spec import Spec
 
-from . import contract
 from .scene import Scene, compile_scene
 
 PACKAGED_DIR = "data"
@@ -223,7 +222,7 @@ def attach_car(
     heading: float = 0.0,
     visuals: bool = True,
 ) -> None:
-    """Attach the car's root body (contract.CAR_BODY) to spec, with the names
+    """Attach the car's root body (names.CAR_BODY) to spec, with the names
     of its elements behind prefix, at the track's start: its site
     START_SITE, facing the site's +X, or the origin, facing +X, if it has
     none, moved by offset (m) in that frame, +X forward and +Y left, and
@@ -247,7 +246,7 @@ def attach_car(
     # <default> with no class, which the XML parser rejects. A name of its
     # own makes the scene's XML load again.
     car.default.name = "car"
-    body = mount.attach_body(car.body(contract.CAR_BODY), prefix, "")
+    body = mount.attach_body(car.body(names.CAR_BODY), prefix, "")
     # attach_body puts the body in a frame at the mount, so its pos and quat
     # are in the start's frame.
     body.pos = np.asarray(body.pos) + [*offset, 0.0]
