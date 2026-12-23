@@ -17,6 +17,7 @@ from neoracer_mujoco import Scene, assets, sensors, sim
 from neoracer_mujoco.control.steering import ControlCommand
 from neoracer_mujoco.scene import actuator_limits, compile_scene
 from neoracer_spec import names
+from neoracer_spec.neoracer import NEORACER
 
 
 def _layout(scene: Scene) -> tuple[list[int], int]:
@@ -133,6 +134,16 @@ def test_an_actuator_without_a_name_is_refused():
         userdata=[1.0, 0.0, 0.0],
     )
     with pytest.raises(ValueError, match="no name"):
+        compile_scene(spec)
+
+
+def test_a_car_without_a_free_joint_is_refused():
+    """The car's pose is its free joint's, so a car whose body has none fails
+    to compile with an error that says so."""
+    spec = assets.from_car(NEORACER)
+    (joint,) = spec.body(names.CAR_BODY).joints
+    spec.delete(joint)
+    with pytest.raises(ValueError, match="needs exactly one free joint"):
         compile_scene(spec)
 
 
