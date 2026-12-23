@@ -32,6 +32,7 @@ from neoracer_mujoco.control.steering import ControlCommand
 from neoracer_mujoco.physics import Physics
 from neoracer_mujoco.scene import compile_scene
 from neoracer_mujoco.sensors import SensorReadings
+from neoracer_mujoco.speed_loop import SpeedLoop
 from neoracer_mujoco.track_generation import (
     Track,
     WallParams,
@@ -324,12 +325,10 @@ def test_drive_runs_every_rows_speed_loop_as_one_car_runs_its_own():
     angle = float(start.bind_scalar(car.sensors.drive_pos).data[0])
     sim_batch = batch.CpuBatch(scene, 2, nthread=0)
     state = sim_batch.initial([start] * 2, [scene] * 2, NOMINAL * 2)
-    loop = speed_loop.start(params, np.full(2, angle))
+    loop = SpeedLoop(params, speed_loop.start(params, np.full(2, angle)), commanded)
     got = []
     for _ in range(CALLS):
-        state, sensordata, loop = batch.drive(
-            sim_batch, model, car, params, state, loop, commanded, steer, NSTEP
-        )
+        state, sensordata, loop = batch.drive(sim_batch, car, state, loop, steer, NSTEP)
         got.append(sensordata)
     sim_batch.close()
     got = np.array(got)  # (CALLS, 2, NSTEP, n)
@@ -355,25 +354,19 @@ def test_drive_runs_every_rows_speed_loop_as_one_car_runs_its_own():
             got[:, i].reshape(CALLS * NSTEP, -1), np.array(expected), err_msg=f"row {i}"
         )
         one, alone = batch.DataBatch(model), copy.deepcopy(start)
-        row_loop = speed_loop.start(params, np.full(1, angle))
+        row_loop = SpeedLoop(
+            params, speed_loop.start(params, np.full(1, angle)), commanded[i : i + 1]
+        )
         single = []
         for _ in range(CALLS):
             alone, sensordata, row_loop = batch.drive(
-                one,
-                model,
-                car,
-                params,
-                alone,
-                row_loop,
-                commanded[i : i + 1],
-                steer[i : i + 1],
-                NSTEP,
+                one, car, alone, row_loop, steer[i : i + 1], NSTEP
             )
             single.append(sensordata[0])
         np.testing.assert_array_equal(
             np.concatenate(single), np.array(expected), err_msg=f"row {i} alone"
         )
-    throttle = np.asarray(loop.throttle)
+    throttle = np.asarray(loop.state.throttle)
     assert throttle[0] > 0.0 > throttle[1]
 
 
@@ -422,8 +415,8 @@ def test_command_cars_gives_each_car_what_command_gives_the_only_car():
         batch.command_cars(two.model, [two.car, two.car], throttle, steer)
 
 
-def test_drive_cars_runs_each_cars_speed_loop():
-    """drive_cars gives a row of two cars what one MjData gives with each
+def test_drive_runs_the_speed_loop_of_each_of_several_cars():
+    """drive of several cars gives a row of two cars what one MjData gives with each
     car's own speed loop holding its own speed and steer, as drive does for
     one car: the loops start together, so they tick together. The cars ask
     for speeds of opposite signs, so a row that ran one loop for both
@@ -436,19 +429,12 @@ def test_drive_cars_runs_each_cars_speed_loop():
     start = sim.settle(model)
     mujoco.mj_forward(model, start)
     angles = [float(start.bind_scalar(c.sensors.drive_pos).data[0]) for c in scene.cars]
-    state, loop = copy.deepcopy(start), speed_loop.start(params, np.array([angles]))
+    state = copy.deepcopy(start)
+    loop = SpeedLoop(params, speed_loop.start(params, np.array([angles])), commanded)
     got = []
     for _ in range(CALLS):
-        state, sensordata, loop = batch.drive_cars(
-            batch.DataBatch(model),
-            model,
-            scene.cars,
-            params,
-            state,
-            loop,
-            commanded,
-            steer,
-            NSTEP,
+        state, sensordata, loop = batch.drive(
+            batch.DataBatch(model), scene.cars, state, loop, steer, NSTEP
         )
         got.append(sensordata[0])
     data = copy.deepcopy(start)
@@ -472,7 +458,7 @@ def test_drive_cars_runs_each_cars_speed_loop():
                 )
             fresh = loops[0].measure.span == 0.0
     np.testing.assert_array_equal(np.concatenate(got), np.array(expected))
-    throttle = np.asarray(loop.throttle)
+    throttle = np.asarray(loop.state.throttle)
     assert throttle[0, 0] > 0.0 > throttle[0, 1]
 
 
@@ -598,20 +584,10 @@ def test_drive_steps_at_least_once():
     start = sim.settle(scene.model)
     sim_batch = batch.CpuBatch(scene, 1, nthread=0)
     state = sim_batch.initial([start], [scene], NOMINAL)
-    loop = speed_loop.start(params, np.zeros(1))
+    loop = SpeedLoop(params, speed_loop.start(params, np.zeros(1)), np.ones(1))
     for nstep in (0, -1):
         with case(nstep), pytest.raises(ValueError, match="nstep"):
-            batch.drive(
-                sim_batch,
-                scene.model,
-                scene.car,
-                params,
-                state,
-                loop,
-                np.ones(1),
-                np.zeros(1),
-                nstep,
-            )
+            batch.drive(sim_batch, scene.car, state, loop, np.zeros(1), nstep)
     sim_batch.close()
 
 
@@ -631,29 +607,14 @@ def test_drive_on_warp_follows_drive_on_the_cpu(warp):
     cpu = batch.CpuBatch(scene, 4, 2)
     cpu_state = cpu.initial(datas, [scene] * 4, NOMINAL * 4)
     warp_state = warp_batch.initial(datas, [scene] * 4, NOMINAL * 4)
-    cpu_loop = warp_loop = speed_loop.start(params, np.full(4, angle))
+    rest = speed_loop.start(params, np.full(4, angle))
+    cpu_loop = warp_loop = SpeedLoop(params, rest, commanded)
     for _ in range(CALLS):
         cpu_state, cpu_data, cpu_loop = batch.drive(
-            cpu,
-            scene.model,
-            scene.car,
-            params,
-            cpu_state,
-            cpu_loop,
-            commanded,
-            steer,
-            NSTEP,
+            cpu, scene.car, cpu_state, cpu_loop, steer, NSTEP
         )
         warp_state, warp_data, warp_loop = batch.drive(
-            warp_batch,
-            scene.model,
-            scene.car,
-            params,
-            warp_state,
-            warp_loop,
-            commanded,
-            jnp.asarray(steer),
-            NSTEP,
+            warp_batch, scene.car, warp_state, warp_loop, jnp.asarray(steer), NSTEP
         )
     cpu.close()
     assert isinstance(warp_data, jnp.ndarray)
@@ -662,9 +623,11 @@ def test_drive_on_warp_follows_drive_on_the_cpu(warp):
     warp_pos = batch.read(scene.model, warp_data[:, -1], pos)
     np.testing.assert_allclose(warp_pos, cpu_pos, atol=1e-3)
     np.testing.assert_allclose(
-        warp_loop.measure.speed, cpu_loop.measure.speed, atol=1e-2
+        warp_loop.state.measure.speed, cpu_loop.state.measure.speed, atol=1e-2
     )
-    np.testing.assert_allclose(warp_loop.throttle, cpu_loop.throttle, atol=1e-2)
+    np.testing.assert_allclose(
+        warp_loop.state.throttle, cpu_loop.state.throttle, atol=1e-2
+    )
 
 
 @pytest.fixture(scope="module")

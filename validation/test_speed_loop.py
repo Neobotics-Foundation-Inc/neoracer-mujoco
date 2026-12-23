@@ -176,7 +176,7 @@ def test_rows_that_start_over_start_at_rest_and_keep_the_ticks():
 
 
 def test_a_row_that_starts_over_starts_every_car_of_it_over():
-    """On a loop of two cars a row, as batch.drive_cars runs it, restart with
+    """On a loop of two cars a row, as batch.drive runs it, restart with
     a mask of rows starts over every car of those rows, as the mask of each
     car of those rows does."""
     angles = _turning(10.0, 0.51)

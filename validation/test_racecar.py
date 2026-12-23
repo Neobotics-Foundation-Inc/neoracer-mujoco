@@ -13,6 +13,7 @@ from scenes import two_cars
 
 from neoracer_mujoco import assets, racecar, sim
 from neoracer_mujoco.control import SpeedAngle
+from neoracer_mujoco.speed_loop import SpeedLoop
 from neoracer_spec.derive_v2 import ThrottleParams
 from neoracer_spec.neoracer import NEORACER
 from neoracer_spec.racecar_neo_v2 import RACECAR_NEO_V2
@@ -71,8 +72,8 @@ def test_step_cars_does_not_depend_on_the_order_of_the_cars():
     np.testing.assert_array_equal(sensordata_r, sensordata)
     for car, car_r in zip(cars, cars_r, strict=True):
         assert car_r.parts is car.parts
-        assert isinstance(car.drive, racecar.SpeedLoop)
-        assert isinstance(car_r.drive, racecar.SpeedLoop)
+        assert isinstance(car.drive, SpeedLoop)
+        assert isinstance(car_r.drive, SpeedLoop)
         assert car_r.drive.state.throttle == car.drive.state.throttle
         np.testing.assert_array_equal(car_r.lidar.state.scan, car.lidar.state.scan)
 
@@ -109,7 +110,7 @@ def test_ask_share_and_ask_agree_on_every_car():
                 asked = racecar.ask_share(start, share, 0.1)
                 assert asked.steer == 0.1
                 match asked.drive:
-                    case racecar.SpeedLoop(params=params, target=target):
+                    case SpeedLoop(params=params, target=target):
                         assert target == share * params.max_speed
                     case racecar.Throttle(params=params, throttle=throttle):
                         assert throttle == share

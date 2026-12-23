@@ -45,6 +45,7 @@ import numpy as np
 
 from . import contract, racecar
 from .scene import Scene
+from .speed_loop import SpeedLoop
 
 
 def _clamp(value: float, low: float, high: float) -> float:
@@ -106,8 +107,8 @@ class MujocoDrive:
     def target(self) -> float:
         """The speed (m/s) that the speed loop holds: 0 without one."""
         match self._car.state.drive:
-            case racecar.SpeedLoop(target=target):
-                return target
+            case SpeedLoop(target=target):
+                return float(target)
             case racecar.Throttle():
                 return 0.0
             case _:
