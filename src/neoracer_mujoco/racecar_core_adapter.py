@@ -36,7 +36,6 @@ share, and set_max_speed(), whose default is the car's start max speed.
 """
 
 from collections.abc import Callable, Iterable
-from copy import replace
 from dataclasses import dataclass
 from enum import IntEnum
 from typing import assert_never
@@ -44,7 +43,7 @@ from typing import assert_never
 import mujoco
 import numpy as np
 
-from . import contract, racecar, speed_loop
+from . import contract, racecar
 from .scene import Scene
 
 
@@ -75,7 +74,7 @@ class MujocoDrive:
     a step.
 
     With a speed loop (speed_loop.py), as on the NeoRacer, speed asks for a
-    speed (speed_loop.target), and the loop sets the throttle at its ticks.
+    speed (racecar.ask_share), and the loop sets the throttle at its ticks.
     Without one, as on the V2, whose model holds its speed itself, speed
     drives the throttle at once: speed times the max speed.
     """
@@ -87,21 +86,10 @@ class MujocoDrive:
         self._limits = contract.actuator_limits(car.scene.model, car.state.parts)
 
     def set_speed_angle(self, speed: float, angle: float) -> None:
-        speed = _clamp(speed, -1.0, 1.0)
-        angle = _clamp(angle, -1.0, 1.0)
-        state = self._car.state
-        drive: racecar.SpeedLoop | racecar.Throttle
-        match state.drive:
-            case racecar.SpeedLoop(params=params):
-                target = float(speed_loop.target(params, speed, self._max_speed))
-                drive = replace(state.drive, target=target)
-            case racecar.Throttle():
-                drive = racecar.Throttle(speed * self._max_speed)
-            case _:
-                assert_never(state.drive)
+        share = _clamp(speed, -1.0, 1.0) * self._max_speed
         # Negate: in racecar_core + angle = right; for steer_servo + = left.
-        steer = -angle * self._limits.steer_rad
-        self._car.state = replace(state, drive=drive, steer=steer)
+        steer = -_clamp(angle, -1.0, 1.0) * self._limits.steer_rad
+        self._car.state = racecar.ask_share(self._car.state, share, steer)
         racecar.apply(self._car.data, self._car.state)
 
     def stop(self) -> None:

@@ -16,6 +16,7 @@ from neoracer_mujoco import Scene, assets, batch, encoder, load, racecar, sim
 from neoracer_mujoco.control.steering import ControlCommand
 from neoracer_mujoco.racecar_core_adapter import MujocoRacecar
 from neoracer_spec.derive import EncoderParams, derive
+from neoracer_spec.derive_v2 import ThrottleParams
 from neoracer_spec.neoracer import NEORACER
 from neoracer_spec.parts import SOLVER
 
@@ -24,7 +25,9 @@ PARAMS = derive(NEORACER).encoder
 DT = SOLVER.timestep
 """The car's physics step (s)."""
 
-HELD_THROTTLE = copy.replace(racecar.params(NEORACER), speed_loop=None)
+HELD_THROTTLE = copy.replace(
+    racecar.params(NEORACER), drive=ThrottleParams(floor=0.0, slope=1.0)
+)
 """A NeoRacer without its firmware's speed loop, so that a test can hold the
 throttle at a value of its own."""
 

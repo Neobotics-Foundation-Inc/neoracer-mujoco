@@ -8,7 +8,8 @@ program on them, and the JS package's racecar.ts does the same in the
 browser.
 
 start() readies a car at rest, ask() gives it the speed and the steering
-angle that a program asks for (SpeedAngle), and step() runs one physics
+angle that a program asks for (SpeedAngle), ask_share() the same with the
+speed as a share of the car's full speed, and step() runs one physics
 step with the car's command. step() runs the step in MuJoCo's two halves:
 mj_step2 integrates it with the command, and mj_step1 brings the
 positions, velocities and sensors up to data.time, so the encoder, the
@@ -32,6 +33,8 @@ physics step:
 Frame: +X forward, +Y left, +Z up.
 """
 
+import math
+import sys
 from collections.abc import Sequence
 from copy import replace
 from dataclasses import dataclass
@@ -42,7 +45,7 @@ import mujoco
 from neoracer_spec import derive, derive_v2
 from neoracer_spec.cars import CarSpec
 from neoracer_spec.derive import EncoderParams, LidarParams, SpeedLoopParams
-from neoracer_spec.derive_v2 import HallEncoderParams
+from neoracer_spec.derive_v2 import HallEncoderParams, ThrottleParams
 from neoracer_spec.racecar_neo_v2 import RacecarNeoV2
 from neoracer_spec.spec import Spec
 
@@ -79,6 +82,7 @@ class Throttle:
     """A drive whose model holds a speed itself, as the RACECAR Neo V2's
     does: the program's throttle goes to the motor at once."""
 
+    params: ThrottleParams
     throttle: float
     """In [-1, 1], + = forward, through the motor's throttle map
     (contract.throttle_map)."""
@@ -112,15 +116,17 @@ class Lidar:
 @dataclass(frozen=True)
 class CarParams:
     """What a car's racecar_core gives a program beside its model: the
-    LiDAR's scan, the encoder's speed, the share of full speed that speed 1
-    drives until the program calls set_max_speed, and the firmware's speed
-    loop (speed_loop.py), if the car's model does not hold its speed itself,
-    as the V2's does."""
+    LiDAR's scan, the encoder's speed, how the car holds a speed, and the
+    share of full speed that speed 1 drives until the program calls
+    set_max_speed."""
 
     lidar: LidarParams
     encoder: EncoderParams | HallEncoderParams
+    drive: SpeedLoopParams | ThrottleParams
+    """The firmware's speed loop (speed_loop.py), or, for a car whose model
+    holds a speed itself, as the V2's does, the speed that each throttle
+    holds."""
     start_max_speed: float = 1.0
-    speed_loop: SpeedLoopParams | None = None
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.start_max_speed <= 1.0:
@@ -136,11 +142,14 @@ def params(car: CarSpec) -> CarParams:
     match car:
         case Spec():
             p = derive.derive(car)
-            return CarParams(lidar=p.lidar, encoder=p.encoder, speed_loop=p.speed_loop)
+            return CarParams(lidar=p.lidar, encoder=p.encoder, drive=p.speed_loop)
         case RacecarNeoV2():
             v2 = derive_v2.derive(car)
             return CarParams(
-                lidar=v2.lidar, encoder=v2.encoder, start_max_speed=v2.start_max_speed
+                lidar=v2.lidar,
+                encoder=v2.encoder,
+                drive=v2.throttle,
+                start_max_speed=v2.start_max_speed,
             )
         case _:
             assert_never(car)
@@ -174,11 +183,14 @@ def _start(
 ) -> CarState:
     angle = _drive_angle(data, parts)
     drive: SpeedLoop | Throttle
-    if params.speed_loop is None:
-        drive = Throttle(0.0)
-    else:
-        loop = speed_loop.start(params.speed_loop, angle)
-        drive = SpeedLoop(params.speed_loop, loop, 0.0)
+    match params.drive:
+        case SpeedLoopParams():
+            loop = speed_loop.start(params.drive, angle)
+            drive = SpeedLoop(params.drive, loop, 0.0)
+        case ThrottleParams():
+            drive = Throttle(params.drive, 0.0)
+        case _:
+            assert_never(params.drive)
     measure: Windowed | Hall
     match params.encoder:
         case EncoderParams():
@@ -192,17 +204,45 @@ def _start(
 
 
 def ask(car: CarState, command: SpeedAngle) -> CarState:
-    """car asked for command: its speed loop holds command.target, and its
-    steering servo takes command.steer. Raise ValueError for a car without a
-    speed loop, as the V2, whose program sets a throttle instead."""
+    """car asked for command: its speed loop holds command.target, or its
+    motor takes the throttle that holds the speed nearest it (throttle_for),
+    and its steering servo takes command.steer."""
     match car.drive:
         case SpeedLoop():
             drive = replace(car.drive, target=command.target)
-            return replace(car, drive=drive, steer=command.steer)
-        case Throttle():
-            raise ValueError("this car has no speed loop to hold a speed")
+        case Throttle(params=params):
+            throttle = throttle_for(params, command.target)
+            drive = replace(car.drive, throttle=throttle)
         case _:
             assert_never(car.drive)
+    return replace(car, drive=drive, steer=command.steer)
+
+
+def throttle_for(params: ThrottleParams, speed: float) -> float:
+    """The throttle, in [-1, 1], whose steady speed is nearest speed (m/s).
+    No throttle but 0 holds less than params.floor: a speed nearer 0 than it
+    gets 0, and one nearer it the smallest throttle there is."""
+    size = abs(speed)
+    if size <= params.floor / 2:
+        return 0.0
+    throttle = (size - params.floor) / params.slope
+    return math.copysign(min(max(throttle, sys.float_info.min), 1.0), speed)
+
+
+def ask_share(car: CarState, share: float, steer: float) -> CarState:
+    """car asked for share, in [-1, 1], of its full speed, + = forward, as
+    racecar_core's set_speed_angle asks, and for steer (rad, + = left): its
+    speed loop holds that share of its max speed, or its motor takes share as
+    the throttle."""
+    match car.drive:
+        case SpeedLoop(params=params):
+            target = float(speed_loop.target(params, share))
+            drive = replace(car.drive, target=target)
+        case Throttle():
+            drive = replace(car.drive, throttle=share)
+        case _:
+            assert_never(car.drive)
+    return replace(car, drive=drive, steer=steer)
 
 
 def apply(data: mujoco.MjData, car: CarState) -> None:

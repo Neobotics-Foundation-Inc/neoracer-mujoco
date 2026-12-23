@@ -21,6 +21,7 @@ from neoracer_mujoco import Scene, assets, contract, lidar, sim
 from neoracer_mujoco.racecar import params
 from neoracer_mujoco.racecar_core_adapter import MujocoRacecar
 from neoracer_spec.derive import derive
+from neoracer_spec.derive_v2 import ThrottleParams
 from neoracer_spec.neoracer import NEORACER
 
 LIDAR = params(NEORACER).lidar
@@ -55,7 +56,7 @@ def test_drive_writes_clipped_and_scaled_commands(scene):
     limits = contract.actuator_limits(scene.model, scene.car)
     a, b, c = contract.throttle_map(scene.model, scene.car.drive)
     data = mujoco.MjData(scene.model)
-    no_loop = copy.replace(params(NEORACER), speed_loop=None)
+    no_loop = copy.replace(params(NEORACER), drive=ThrottleParams(floor=0.0, slope=1.0))
     drive = MujocoRacecar(scene, data, car=no_loop).drive
     drive.set_speed_angle(1.0, 0.0)  # a new drive has max_speed 1
     assert _drive_ctrl(scene, data) == pytest.approx(limits.voltage)
