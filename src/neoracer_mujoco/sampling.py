@@ -28,15 +28,18 @@ from neoracer_spec.distribution import Fixed, Normal, Uniform
 
 @dataclass(frozen=True)
 class Key:
-    """The name of a stream of random numbers: a seed, and the path of
-    children that leads from it."""
+    """The name of a stream of random numbers: a seed, in [0, 2**128), and the
+    path of children that leads from it, each in [0, 2**32). numpy tells the
+    streams of any two such keys apart, and not those of larger numbers."""
 
     seed: int
     path: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
-        if self.seed < 0 or any(i < 0 for i in self.path):
-            raise ValueError(f"a key needs a seed and a path >= 0, not {self}")
+        if not 0 <= self.seed < 2**128:
+            raise ValueError(f"a key needs a seed in [0, 2**128), not {self.seed}")
+        if not all(0 <= i < 2**32 for i in self.path):
+            raise ValueError(f"a key needs a path in [0, 2**32), not {self.path}")
 
     def child(self, index: int) -> Key:
         """The key of the index-th stream under this one, independent of this

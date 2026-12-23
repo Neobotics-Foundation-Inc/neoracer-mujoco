@@ -39,11 +39,17 @@ def test_the_children_of_a_key_are_independent():
     assert abs(np.corrcoef(draws[:-1], draws[1:])[0, 1]) < 0.065  # 4 sigma
 
 
-def test_a_key_needs_a_seed_and_a_path_of_at_least_zero():
-    with pytest.raises(ValueError, match="key"):
-        Key(-1)
-    with pytest.raises(ValueError, match="key"):
-        Key(0).child(-1)
+def test_a_key_refuses_the_numbers_that_would_share_a_stream():
+    """numpy cuts a number into words of 32 bits, so a child 2**32 would have
+    the stream of a child's child. The largest key allowed has its own."""
+    key = Key(2**128 - 1).child(2**32 - 1)
+    assert key.rng().random() != key.child(0).rng().random()
+    for seed in (-1, 2**128):
+        with pytest.raises(ValueError, match="seed"):
+            Key(seed)
+    for index in (-1, 2**32):
+        with pytest.raises(ValueError, match="path"):
+            Key(0).child(index)
 
 
 def test_product_and_map_make_distributions_from_others():
