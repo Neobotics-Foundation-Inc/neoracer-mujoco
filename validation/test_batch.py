@@ -18,7 +18,16 @@ import pytest
 from cases import case
 from scenes import corridor_scene, reversed_car, two_cars
 
-from neoracer_mujoco import Scene, assets, batch, physics, sensors, sim, speed_loop
+from neoracer_mujoco import (
+    Scene,
+    assets,
+    batch,
+    physics,
+    sampling,
+    sensors,
+    sim,
+    speed_loop,
+)
 from neoracer_mujoco.control.steering import ControlCommand
 from neoracer_mujoco.physics import Physics
 from neoracer_mujoco.scene import compile_scene
@@ -95,8 +104,8 @@ def _random_physics(nbatch: int, seed: int) -> list[Physics[float]]:
         steer_stiffness=Uniform(0.5, 2.0),
         lidar_rate=Uniform(0.8, 1.25),
     )
-    rng = np.random.default_rng(seed)
-    return [physics.sample(ranges, rng) for _ in range(nbatch)]
+    rows = sampling.product([physics.distribution(ranges)] * nbatch)
+    return list(rows.sample(sampling.Key(seed)))
 
 
 def _tracks(seeds: Sequence[int]) -> list[Scene]:

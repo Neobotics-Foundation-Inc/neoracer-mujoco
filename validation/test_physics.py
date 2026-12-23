@@ -18,6 +18,7 @@ from scenes import two_cars
 from neoracer_mujoco import Scene, assets, batch, contract, physics, sensors, sim
 from neoracer_mujoco.control.steering import ControlCommand
 from neoracer_mujoco.physics import NOMINAL, NOMINAL_RANGES, Physics, ScenePhysics
+from neoracer_mujoco.sampling import Key
 from neoracer_mujoco.scene import Car, compile_scene
 from neoracer_spec import derive, derive_v2
 from neoracer_spec.distribution import Fixed, Uniform
@@ -224,27 +225,31 @@ def test_less_wheel_friction_means_more_slip():
     assert slips[0] > slips[1] > slips[2] > 0
 
 
-def test_sample_draws_each_factor_from_its_distribution():
-    """sample draws the factors in the order of the fields, each as numpy
-    draws a uniform, and a fixed factor takes no draw: so ranges that fix
-    every factor leave the generator as it was, and adding physics
-    randomization with no ranges changes no other random draw."""
+def test_a_draw_of_physics_draws_each_factor_from_its_distribution():
+    """Each factor is a draw of its own range, from a stream of its own: so
+    fixing one factor leaves the draws of the others as they were."""
     ranges = replace(
         NOMINAL_RANGES,
         wheel_friction=Uniform(0.3, 0.6),
         chassis_mass=Uniform(0.9, 1.1),
         motor_torque=Fixed(0.5),
     )
-    rng, expected = np.random.default_rng(0), np.random.default_rng(0)
-    for _ in range(20):
-        assert physics.sample(ranges, rng) == replace(
+    friction_fixed = replace(ranges, wheel_friction=Fixed(0.4))
+    for seed in range(20):
+        key = Key(seed)
+        drawn = physics.distribution(ranges).sample(key)
+        assert 0.3 <= drawn.wheel_friction < 0.6
+        assert 0.9 <= drawn.chassis_mass < 1.1
+        assert drawn == replace(
             NOMINAL,
-            wheel_friction=expected.uniform(0.3, 0.6),
-            chassis_mass=expected.uniform(0.9, 1.1),
+            wheel_friction=drawn.wheel_friction,
+            chassis_mass=drawn.chassis_mass,
             motor_torque=0.5,
         )
-    assert physics.sample(NOMINAL_RANGES, rng) == NOMINAL
-    assert rng.uniform() == expected.uniform()
+        assert physics.distribution(friction_fixed).sample(key) == replace(
+            drawn, wheel_friction=0.4
+        )
+        assert physics.distribution(NOMINAL_RANGES).sample(key) == NOMINAL
 
 
 def test_a_physics_factor_must_be_finite_and_positive():

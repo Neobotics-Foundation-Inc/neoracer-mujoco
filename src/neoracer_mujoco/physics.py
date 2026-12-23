@@ -5,11 +5,11 @@ real one, whose parameters nobody knows exactly.
 
 A Physics holds one value for each parameter that can change. Physics[float]
 holds factors on the car of the XML, and NOMINAL, all 1.0, is that car.
-PhysicsRanges holds the distribution of each factor (neoracer_spec.distribution),
-and sample draws a Physics[float] from it:
+PhysicsRanges says what each factor may be (neoracer_spec.distribution), and
+distribution makes of it a Distribution of Physics[float] (sampling.py):
 
     ranges = replace(NOMINAL_RANGES, wheel_friction=Uniform(0.5, 1.2))
-    params = sample(ranges, rng)  # rng: np.random.Generator
+    params = distribution(ranges).sample(Key(seed=0))
     model = copy.deepcopy(scene.model)
     apply_physics(model, scene, params)  # model now has 0.5 to 1.2 x the grip
 
@@ -22,7 +22,8 @@ change, which the batches use to give each row its own physics.
 In a scene of several cars, one Physics changes every car the same way, and
 a tuple of them gives each car its own (ScenePhysics):
 
-    apply_physics(model, scene, tuple(sample(ranges, rng) for _ in scene.cars))
+    each = sampling.product([distribution(ranges)] * len(scene.cars))
+    apply_physics(model, scene, each.sample(key))
 
 batch.py takes one ScenePhysics per row, and holds it as each row's values of
 FIELDS. A batch on the CPU whose rows are on several scenes keeps one MjModel
@@ -42,6 +43,7 @@ import numpy.typing as npt
 from neoracer_spec.distribution import Bounded, Fixed, Uniform
 
 from . import sampling, sensors
+from .sampling import Distribution
 from .scene import Car, Scene
 
 
@@ -97,15 +99,16 @@ type PhysicsRanges = Physics[Bounded]
 """The distribution of each factor of a car."""
 
 NOMINAL_RANGES: PhysicsRanges = NOMINAL.map(Fixed)
-"""The ranges that change nothing: sample gives NOMINAL and takes no draw."""
+"""The ranges that change nothing: every draw is NOMINAL."""
 
 
-def sample[D: Fixed | Uniform](
-    ranges: Physics[D], rng: np.random.Generator
-) -> Physics[float]:
-    """A Physics with each factor drawn from its distribution, in the order
-    of the fields (sampling.draw)."""
-    return ranges.map(lambda factor: sampling.draw(factor, rng))
+def distribution[D: Fixed | Uniform](
+    ranges: Physics[D],
+) -> Distribution[Physics[float]]:
+    """The distribution of a Physics whose factors are drawn from ranges,
+    each independent of the others (sampling.product)."""
+    factors = [sampling.distribution(getattr(ranges, f.name)) for f in fields(ranges)]
+    return sampling.product(factors).map(lambda values: Physics(*values))
 
 
 type ScenePhysics = Physics[float] | tuple[Physics[float], ...]
