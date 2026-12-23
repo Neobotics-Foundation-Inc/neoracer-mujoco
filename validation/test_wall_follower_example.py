@@ -18,8 +18,8 @@ from pathlib import Path
 import numpy as np
 
 from examples import run_racecar_core
-from neoracer_mujoco import contract
 from neoracer_mujoco.racecar import params
+from neoracer_mujoco.scene import actuator_limits
 from neoracer_spec.neoracer import NEORACER
 
 _FIXTURE_DIR = Path(__file__).resolve().parent / "testdata" / "ultimate_wall_follower"
@@ -53,7 +53,7 @@ def test_canonical_wall_follower_runs_unmodified_against_mujoco():
     assert np.all(np.isfinite(scan))
     assert np.all(scan >= 0.0)
 
-    limits = contract.actuator_limits(scene.model, car)
+    limits = actuator_limits(scene.model, car)
     assert np.isfinite(data.ctrl).all()
     assert abs(data.bind_scalar(car.drive).ctrl[0]) <= limits.voltage + 1e-6
     assert abs(data.bind_scalar(car.steer).ctrl[0]) <= limits.steer_rad + 1e-6

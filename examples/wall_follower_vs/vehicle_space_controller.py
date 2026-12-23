@@ -37,9 +37,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.spatial import KDTree
 
-from neoracer_mujoco import contract
 from neoracer_mujoco.control import SpeedAngle
-from neoracer_mujoco.scene import Scene
+from neoracer_mujoco.scene import Scene, actuator_limits
 
 type FloatArray = npt.NDArray[np.float64]
 """One value per beam, shape (N,)."""
@@ -83,7 +82,7 @@ def car_geometry(scene: Scene) -> CarGeometry:
         wheelbase_m=float(
             model.bind_scalar(front).pos[0] - model.bind_scalar(rear).pos[0]
         ),
-        steer_max_rad=contract.actuator_limits(model, scene.car).steer_rad,
+        steer_max_rad=actuator_limits(model, scene.car).steer_rad,
         lidar_xy_m=(float(lidar_x), float(lidar_y)),
     )
 

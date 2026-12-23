@@ -33,9 +33,9 @@ from typing import Literal
 import mujoco
 import mujoco.viewer
 
-from neoracer_mujoco import assets, contract, racecar, sensors
+from neoracer_mujoco import assets, racecar, sensors
 from neoracer_mujoco.control import SpeedAngle
-from neoracer_mujoco.scene import Car
+from neoracer_mujoco.scene import Car, wheel_radius
 from neoracer_spec import derive
 from neoracer_spec.neoracer import NEORACER
 
@@ -142,7 +142,7 @@ def main() -> None:
     scene = assets.load()
     model, car = scene.model, scene.car
     data = mujoco.MjData(model)
-    wheel_radius = contract.wheel_radius(model, car)
+    radius = wheel_radius(model, car)
     racer = racecar.start(racecar.params(NEORACER), scene, data)
 
     print(f"NeoRacer viewer — mode={args.mode}")
@@ -161,7 +161,7 @@ def main() -> None:
             loop_start = time.time()
 
             readings = sensors.read(car.sensors, data)
-            speed = sensors.motor_encoder_rad_s(readings) * wheel_radius  # m/s
+            speed = sensors.motor_encoder_rad_s(readings) * radius  # m/s
 
             command = _command(params, data.time)
             racer = racecar.step(scene, data, racecar.ask(racer, command))

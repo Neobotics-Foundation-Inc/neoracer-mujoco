@@ -21,21 +21,17 @@ Every actuator has a name, which tells a car's own apart in a scene of
 several (scene.find_car).
 Wheels:
   fl/fr/rl/rr_wheel = the geom of each wheel that touches the ground, a
-                      cylinder of the car's wheel radius (wheel_radius)
+                      cylinder of the car's wheel radius (scene.wheel_radius)
 Their order in the XML is not part of the contract: code binds each one by
 its element in the scene's MjSpec (scene.Car).
 """
 
 import math
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import Any, Protocol
 
 import mujoco
 
 from neoracer_spec import names
-
-if TYPE_CHECKING:  # scene.py imports this module
-    from .scene import Car
 
 REQUIRED_ACTUATORS = (names.DRIVE_ACTUATOR, names.STEER_ACTUATOR)
 THROTTLE_MAP_SIZE = 3
@@ -98,26 +94,6 @@ def throttle_map(model: mujoco.MjModel, actuator: mujoco.MjsActuator) -> Throttl
     return (a, b, c)
 
 
-@dataclass(frozen=True)
-class ActuatorLimits:
-    """The ctrlrange limits of the drive and steer actuators. Each range is
-    symmetric, so a command in [-1, 1] scales by one limit."""
-
-    voltage: float
-    """The limit of the motor's ctrlrange, [-voltage, voltage]: the NeoRacer's
-    battery voltage (V), or for the RACECAR Neo V2 the speed that it holds at
-    full throttle (m/s)."""
-    steer_rad: float
-    """The limit of the steer servo's ctrlrange, [-steer_rad, steer_rad]."""
-
-
-def wheel_radius(model: mujoco.MjModel, car: Car) -> float:
-    """The radius (m) of the car's wheels, the size of its wheel geoms. The
-    wheels' turn rate (rad/s) times it is the car's speed (m/s) while they
-    do not slip."""
-    return float(model.bind_scalar(car.wheels[0]).size[0])
-
-
 def lidar_field(model: mujoco.MjModel, lidar: mujoco.MjsSite) -> float:
     """The bearings (rad) that the LiDAR at the site lidar sees, centered on
     its front: the car blocks the rest. 2 pi if it sees all around."""
@@ -134,21 +110,3 @@ def in_field(bearing: float, field: float) -> bool:
     bearing (rad in [0, 2 pi), from the front either way). The field is
     closed and symmetric: a bearing on either edge is in it."""
     return min(bearing, 2 * math.pi - bearing) <= field / 2 + FIELD_EPS
-
-
-def actuator_limits(model: mujoco.MjModel, car: Car) -> ActuatorLimits:
-    """Read the actuator limits of the car in model, once per model. Raise
-    ValueError if a range is not symmetric about 0: the env and MujocoDrive
-    negate the limit for a negative command."""
-    low, high = model.bind_scalar(car.drive).ctrlrange
-    steer_low, steer_high = model.bind_scalar(car.steer).ctrlrange
-    problems = []
-    if not (high > 0 and low == -high):
-        problems.append(f"the drive ctrlrange is not [-a, a] with a > 0: {(low, high)}")
-    if not (steer_high > 0 and steer_low == -steer_high):
-        problems.append(
-            f"the steer ctrlrange is not [-a, a] with a > 0: {(steer_low, steer_high)}"
-        )
-    if problems:
-        raise ValueError("; ".join(problems))
-    return ActuatorLimits(voltage=float(high), steer_rad=float(steer_high))

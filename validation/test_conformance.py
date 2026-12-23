@@ -15,6 +15,7 @@ import pytest
 
 from neoracer_mujoco import Scene, contract, load, sensors, sim
 from neoracer_mujoco.control.steering import ControlCommand, ShapingConfig
+from neoracer_mujoco.scene import actuator_limits, wheel_radius
 
 
 def _steps(model: mujoco.MjModel, seconds: float) -> int:
@@ -46,7 +47,7 @@ def test_actuator_limits_reject_ranges_that_one_limit_cannot_scale(scene):
         model = copy.copy(scene.model)  # an independent MjModel; scene is shared
         model.bind_scalar(scene.spec.actuator(actuator)).ctrlrange[:] = ctrlrange
         with pytest.raises(ValueError, match="ctrlrange"):
-            contract.actuator_limits(model, scene.car)
+            actuator_limits(model, scene.car)
 
 
 def _spin_joint(wheel: mujoco.MjsGeom) -> mujoco.MjsJoint:
@@ -192,11 +193,11 @@ def test_the_car_rests_without_input(scene):
 
 
 def test_the_wheel_radius_turns_the_wheel_speed_into_the_car_speed(scene):
-    """Every wheel geom is a cylinder of contract.wheel_radius, and rolling
+    """Every wheel geom is a cylinder of scene.wheel_radius, and rolling
     straight at a steady speed, the mean wheel speed (rad/s) times it is the
     car's speed (m/s), to 3%."""
     model, car = scene.model, scene.car
-    radius = contract.wheel_radius(model, car)
+    radius = wheel_radius(model, car)
     for wheel in car.wheels:
         geom = model.bind_scalar(wheel)
         assert geom.type == mujoco.mjtGeom.mjGEOM_CYLINDER
@@ -264,14 +265,14 @@ def test_the_steer_limits_in_the_code_are_full_lock():
     full lock, the steer servo's ctrlrange, and no further. The copy is the
     NeoRacer's, the default car's."""
     scene = load()
-    lock = contract.actuator_limits(scene.model, scene.car).steer_rad
+    lock = actuator_limits(scene.model, scene.car).steer_rad
     assert ShapingConfig().steer_limit == pytest.approx(lock)
 
 
 def test_left_steer_yaws_left(scene):
     """A + steer yaws the car to the left (+Z). A sign error here inverts the
     steering of every agent."""
-    steer = contract.actuator_limits(scene.model, scene.car).steer_rad
+    steer = actuator_limits(scene.model, scene.car).steer_rad
     d = _drive(scene, throttle=0.5, steer=steer, seconds=0.8)
     yaw_rate = d.bind_scalar(scene.car.joint).qvel[5]  # freejoint yaw rate, rad/s
     assert yaw_rate > 0.1, f"left steer gave yaw rate {yaw_rate:.3f} (expected > 0)"
@@ -280,7 +281,7 @@ def test_left_steer_yaws_left(scene):
 def test_ackermann_inner_exceeds_outer(scene):
     """In a left turn, the inner (left) front wheel steers more than the
     outer (right) front wheel."""
-    steer = contract.actuator_limits(scene.model, scene.car).steer_rad
+    steer = actuator_limits(scene.model, scene.car).steer_rad
     s = _read(scene, _drive(scene, throttle=0.0, steer=steer, seconds=0.8))
     assert s.fl_steer_pos > s.fr_steer_pos, "Ackermann differential wrong/absent"
 
@@ -302,7 +303,7 @@ def test_top_speed_bounded(scene):
 def test_sensors_finite_under_load(scene):
     """After 1 s of full throttle and full steer, every sensor and the motor
     encoder are finite."""
-    steer = contract.actuator_limits(scene.model, scene.car).steer_rad
+    steer = actuator_limits(scene.model, scene.car).steer_rad
     s = _read(scene, _drive(scene, throttle=1.0, steer=steer, seconds=1.0))
     bad = [f.name for f in fields(s) if not np.all(np.isfinite(getattr(s, f.name)))]
     assert not bad, f"non-finite sensors: {bad}"

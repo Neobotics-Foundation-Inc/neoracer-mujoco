@@ -43,8 +43,8 @@ from typing import assert_never
 import mujoco
 import numpy as np
 
-from . import contract, racecar
-from .scene import Scene
+from . import racecar
+from .scene import Scene, actuator_limits
 from .speed_loop import SpeedLoop
 
 
@@ -84,7 +84,7 @@ class MujocoDrive:
         self._car = car
         self._start_max_speed = start_max_speed
         self._max_speed = start_max_speed  # share of the full speed
-        self._limits = contract.actuator_limits(car.scene.model, car.state.parts)
+        self._limits = actuator_limits(car.scene.model, car.state.parts)
 
     def set_speed_angle(self, speed: float, angle: float) -> None:
         share = _clamp(speed, -1.0, 1.0) * self._max_speed

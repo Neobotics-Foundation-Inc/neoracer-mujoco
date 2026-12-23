@@ -208,3 +208,41 @@ def _car_body(spec: mujoco.MjSpec, prefix: str) -> mujoco.MjsBody:
     if body is None:
         raise ValueError(f'the model has no "{prefix + names.CAR_BODY}" body')
     return body
+
+
+@dataclass(frozen=True)
+class ActuatorLimits:
+    """The ctrlrange limits of the drive and steer actuators. Each range is
+    symmetric, so a command in [-1, 1] scales by one limit."""
+
+    voltage: float
+    """The limit of the motor's ctrlrange, [-voltage, voltage]: the NeoRacer's
+    battery voltage (V), or for the RACECAR Neo V2 the speed that it holds at
+    full throttle (m/s)."""
+    steer_rad: float
+    """The limit of the steer servo's ctrlrange, [-steer_rad, steer_rad]."""
+
+
+def wheel_radius(model: mujoco.MjModel, car: Car) -> float:
+    """The radius (m) of the car's wheels, the size of its wheel geoms. The
+    wheels' turn rate (rad/s) times it is the car's speed (m/s) while they
+    do not slip."""
+    return float(model.bind_scalar(car.wheels[0]).size[0])
+
+
+def actuator_limits(model: mujoco.MjModel, car: Car) -> ActuatorLimits:
+    """Read the actuator limits of the car in model, once per model. Raise
+    ValueError if a range is not symmetric about 0: the env and MujocoDrive
+    negate the limit for a negative command."""
+    low, high = model.bind_scalar(car.drive).ctrlrange
+    steer_low, steer_high = model.bind_scalar(car.steer).ctrlrange
+    problems = []
+    if not (high > 0 and low == -high):
+        problems.append(f"the drive ctrlrange is not [-a, a] with a > 0: {(low, high)}")
+    if not (steer_high > 0 and steer_low == -steer_high):
+        problems.append(
+            f"the steer ctrlrange is not [-a, a] with a > 0: {(steer_low, steer_high)}"
+        )
+    if problems:
+        raise ValueError("; ".join(problems))
+    return ActuatorLimits(voltage=float(high), steer_rad=float(steer_high))
