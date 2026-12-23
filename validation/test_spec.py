@@ -28,6 +28,7 @@ from neoracer_spec import (
     derive,
     derive_v2,
     mjcf,
+    names,
     parts,
     provenance,
     racecar_neo_v2,
@@ -194,7 +195,7 @@ def test_the_v2_model_has_the_cars_mass_center_of_mass_and_inertia():
     model = assets.load(assets.V2_CAR).model
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)  # at qpos0: the springs neither up nor down
-    car = model.body(contract.CAR_BODY).id
+    car = model.body(names.CAR_BODY).id
     bodies = [b for b in range(model.nbody) if b == car or model.body_rootid[b] == car]
     mass = sum(model.body_mass[b] for b in bodies)
     com = sum(model.body_mass[b] * data.xipos[b] for b in bodies) / mass

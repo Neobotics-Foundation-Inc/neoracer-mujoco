@@ -36,6 +36,8 @@ from dataclasses import dataclass
 
 import mujoco
 
+from neoracer_spec import names
+
 from . import contract, sensors, truth
 
 
@@ -114,20 +116,20 @@ def find_car(spec: mujoco.MjSpec, model: mujoco.MjModel, prefix: str = "") -> Ca
         for a in others
         if len(a.userdata) != contract.THROTTLE_MAP_SIZE
     ]
-    motor = actuators[prefix + contract.DRIVE_ACTUATOR]
+    motor = actuators[prefix + names.DRIVE_ACTUATOR]
     if motor is not None and len(motor.userdata) not in (0, contract.THROTTLE_MAP_SIZE):
         problems.append(
             f"actuator {motor.name} needs 0 or {contract.THROTTLE_MAP_SIZE} user numbers"
         )
-    wheels = [spec.geom(prefix + name) for name in contract.WHEEL_GEOMS]
+    wheels = [spec.geom(prefix + name) for name in names.WHEEL_GEOMS]
     problems += [
         f"wheel geom {prefix + n} is missing"
-        for n, g in zip(contract.WHEEL_GEOMS, wheels, strict=True)
+        for n, g in zip(names.WHEEL_GEOMS, wheels, strict=True)
         if g is None
     ]
-    lidar = spec.site(prefix + contract.LIDAR_SITE)
+    lidar = spec.site(prefix + names.LIDAR_SITE)
     if lidar is None:
-        problems.append(f"site {prefix + contract.LIDAR_SITE} is missing")
+        problems.append(f"site {prefix + names.LIDAR_SITE} is missing")
     if problems:
         raise ValueError("; ".join(problems))
     wfl, wfr, wrl, wrr = wheels
@@ -135,7 +137,7 @@ def find_car(spec: mujoco.MjSpec, model: mujoco.MjModel, prefix: str = "") -> Ca
         body=body,
         joint=joints[0],
         drive=motor,
-        steer=actuators[prefix + contract.STEER_ACTUATOR],
+        steer=actuators[prefix + names.STEER_ACTUATOR],
         throttled=(motor, *others),
         wheels=(wfl, wfr, wrl, wrr),
         lidar=lidar,
@@ -202,7 +204,7 @@ def _lfs_pointer(message: str) -> str | None:
 def _car_body(spec: mujoco.MjSpec, prefix: str) -> mujoco.MjsBody:
     """The root body of the car behind prefix in spec. Raise ValueError if
     spec has none."""
-    body = spec.body(prefix + contract.CAR_BODY)
+    body = spec.body(prefix + names.CAR_BODY)
     if body is None:
-        raise ValueError(f'the model has no "{prefix + contract.CAR_BODY}" body')
+        raise ValueError(f'the model has no "{prefix + names.CAR_BODY}" body')
     return body

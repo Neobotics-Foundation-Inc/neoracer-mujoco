@@ -35,6 +35,8 @@ import mujoco
 import numpy as np
 import numpy.typing as npt
 
+from neoracer_spec import names
+
 from . import contract
 
 NO_RETURN = -1.0
@@ -147,9 +149,9 @@ def find_sensors(
     that name and size, or the LiDAR site is missing."""
     found: dict[str, mujoco.MjsSensor] = {}
     problems: list[str] = []
-    lidar = spec.site(prefix + contract.LIDAR_SITE)
+    lidar = spec.site(prefix + names.LIDAR_SITE)
     if lidar is None:
-        problems.append(f"the {prefix + contract.LIDAR_SITE} site is missing")
+        problems.append(f"the {prefix + names.LIDAR_SITE} site is missing")
     for f in fields(SensorReadings):
         sensor = spec.sensor(prefix + f.name)
         size = VECTOR_SIZE.get(f.name, 1)

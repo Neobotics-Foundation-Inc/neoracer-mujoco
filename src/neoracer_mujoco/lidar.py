@@ -7,7 +7,7 @@ turn at once. So sweep() casts, at each physics step, the rays of the slots
 that the head passed in that step, from the car's pose at that step: a turn
 takes several steps, and each casts its share of the slots. The scan of a
 moving car is then skewed as the real one is. The rays start at the LiDAR
-site (contract.LIDAR_SITE) and lie in its XY plane, so they tilt with the
+site (names.LIDAR_SITE) and lie in its XY plane, so they tilt with the
 car. Like a MuJoCo rangefinder, a ray does not see the geoms of the site's
 body.
 

@@ -16,6 +16,7 @@ from scenes import reversed_car, two_cars
 from neoracer_mujoco import Scene, assets, contract, sensors, sim
 from neoracer_mujoco.control.steering import ControlCommand
 from neoracer_mujoco.scene import compile_scene
+from neoracer_spec import names
 
 
 def _layout(scene: Scene) -> tuple[list[int], int]:
@@ -38,10 +39,10 @@ def test_apply_command_writes_each_named_actuator():
             sim.apply_command(
                 scene.car, data, ControlCommand(throttle=throttle, steer=steer)
             )
-            motor = scene.spec.actuator(contract.DRIVE_ACTUATOR)
+            motor = scene.spec.actuator(names.DRIVE_ACTUATOR)
             voltage = contract.actuator_limits(scene.model, scene.car).voltage
             assert data.bind_scalar(motor).ctrl[0] == throttle * voltage
-            steer_servo = scene.spec.actuator(contract.STEER_ACTUATOR)
+            steer_servo = scene.spec.actuator(names.STEER_ACTUATOR)
             assert data.bind_scalar(steer_servo).ctrl[0] == steer
 
 
@@ -152,7 +153,7 @@ def test_a_mesh_that_is_a_git_lfs_pointer_is_named_as_one(tmp_path):
             path.write_text(text)
             spec = assets.from_file()
             spec.add_mesh(name="part", file=str(path))
-            spec.body(contract.CAR_BODY).add_geom(
+            spec.body(names.CAR_BODY).add_geom(
                 type=mujoco.mjtGeom.mjGEOM_MESH, meshname="part"
             )
             with pytest.raises(ValueError) as raised:

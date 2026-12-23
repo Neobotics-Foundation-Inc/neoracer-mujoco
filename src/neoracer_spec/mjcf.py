@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import assert_never
 
-from . import derive_v2, parts
+from . import derive_v2, names, parts
 from .derive import ModelParams
 from .parts import SOLVER, precise
 
@@ -98,12 +98,12 @@ def solver(s: parts.Solver) -> list[Edit]:
 CORNERS: Mapping[str, tuple[int, int, int]] = MappingProxyType(
     {"fl": (1, 1, 0), "fr": (1, -1, 0), "rl": (-1, 1, 1), "rr": (-1, -1, 1)}
 )
-"""Each wheel's corner: the signs of its x and y, and its axle (0 front)."""
+"""Each wheel's corner, in the order of names.WHEEL_GEOMS: the signs of its x and y, and its axle (0 front)."""
 
 
 def inertial(i: parts.Inertial) -> list[Edit]:
     return put(
-        named("body", "chassis") + "/inertial",
+        named("body", names.CAR_BODY) + "/inertial",
         mass=number(i.mass),
         diaginertia=numbers(*i.diaginertia),
         pos=numbers(*i.pos),
@@ -129,7 +129,7 @@ def lidar_beams(lid: parts.LidarBeams) -> list[Edit]:
     rangefinder along its bearing, and its rangefinder reads as the
     LiDAR's driver reports the beam (beam_timing)."""
     edits = put(
-        named("site", "lidar_mount"),
+        named("site", names.LIDAR_SITE),
         pos=numbers(*lid.position),
         euler=numbers(0, 0, lid.yaw),
         user=number(lid.field),
@@ -182,11 +182,12 @@ def wheels(w: parts.Wheels) -> list[Edit]:
         *put(default("wheel", "joint"), damping=number(w.damping)),
         *put(default("wheel", "geom"), size=numbers(w.radius, w.half_width)),
     ]
-    for corner, (sx, sy, axle) in CORNERS.items():
+    corners = zip(names.WHEEL_GEOMS, CORNERS.items(), strict=True)
+    for geom, (corner, (sx, sy, axle)) in corners:
         x, y = sx * w.half_wheelbase, sy * w.half_track
         edits += put(named("body", f"{corner}_wheel_body"), pos=numbers(x, y, -w.drop))
         edits += put(
-            named("geom", f"{corner}_wheel"),
+            named("geom", geom),
             mass=number(w.mass),
             friction=numbers(w.friction[axle], 0.1, 0.1),
         )
@@ -224,7 +225,7 @@ def steering_input(st: parts.SteeringInput, w: parts.Wheels) -> list[Edit]:
 
 
 def servo(s: parts.Servo) -> list[Edit]:
-    path = named("dcmotor", "steer_servo")
+    path = named("dcmotor", names.STEER_ACTUATOR)
     return [
         *put(
             path,
@@ -245,7 +246,7 @@ def model(p: parts.Model) -> list[Edit]:
     """The edits of the parts that both cars' models have."""
     return [
         *solver(SOLVER),
-        *put(named("body", "chassis"), pos=numbers(0, 0, p.spawn_height)),
+        *put(named("body", names.CAR_BODY), pos=numbers(0, 0, p.spawn_height)),
         *inertial(p.inertial),
         *[e for s in p.shapes for e in collision_shape(s)],
         *put(named("site", "imu"), pos=numbers(*p.imu_position)),
@@ -281,7 +282,7 @@ def car_edits(p: ModelParams) -> list[Edit]:
             for e in put(named("mesh", f"vis_{corner}_wheel"), scale=scale)
         ],
         *put(
-            named("dcmotor", "motor"),
+            named("dcmotor", names.DRIVE_ACTUATOR),
             nominal=numbers(*m.nominal),
             gear=number(m.gear),
             ctrlrange=numbers(-m.ctrl_limit, m.ctrl_limit),
@@ -307,13 +308,13 @@ def racecar_neo_v2_edits(p: derive_v2.ModelParams) -> list[Edit]:
         *put(named("geom", "antenna_right"), pos=numbers(ax, -ay, az), size=antenna),
         *put(named("fixed", "drivetrain"), frictionloss=number(d.brake)),
         *put(
-            named("general", "motor"),
+            named("general", names.DRIVE_ACTUATOR),
             gear=number(d.gear),
             gainprm=number(d.gain),
             ctrlrange=numbers(-d.ctrl_limit, d.ctrl_limit),
             user=numbers(d.slope, d.step, 0),
         ),
-        *delay(named("general", "motor"), d.delay),
+        *delay(named("general", names.DRIVE_ACTUATOR), d.delay),
         *put(
             named("general", "motor_engage"),
             gear=number(d.gear),
