@@ -254,20 +254,31 @@ def _random_scan(rng: np.random.Generator, n: int) -> Scan:
 
 
 def test_median_filter_equals_median_of_each_window():
-    """The filter gives, bit for bit, the np.median of the ranges in the
-    angular window of each beam. A beam alone in its window keeps its range."""
+    """The filter gives, bit for bit, the median of the ranges in the angular
+    window of each beam, the farther of the middle two in a window of an even
+    count. A beam alone in its window keeps its range."""
     rng = np.random.default_rng(7)
     window_rad = np.radians(PARAMS.outlier_window_deg)
     for n in [1, 2, 24, 270, 1080]:
         angles, ranges = _random_scan(rng, n)
         expected = ranges.copy()
         for i, theta in enumerate(angles):
-            in_window = np.abs(angles - theta) <= window_rad
-            if in_window.sum() > 1:
-                expected[i] = np.median(ranges[in_window])
+            in_window = np.sort(ranges[np.abs(angles - theta) <= window_rad])
+            expected[i] = in_window[len(in_window) // 2]
         np.testing.assert_array_equal(
             _median_filter(PARAMS, angles, ranges), expected, strict=True
         )
+
+
+def test_the_edge_of_a_wall_gives_no_point_nearer_than_the_wall():
+    """Where a wall 1.5 m away ends, a window holds as many returns as misses.
+    Each point is still on the wall, not between it and the LiDAR."""
+    angles = np.radians([0.0, 1.0, 5.0, 6.0])
+    ranges = np.array([1.5, -1.0, -1.0, 1.5])
+    x, y = obstacle_points(PARAMS, angles, ranges)
+    assert len(x) > 0
+    lidar_x, lidar_y = PARAMS.car.lidar_xy_m
+    np.testing.assert_allclose(np.hypot(x - lidar_x, y - lidar_y), 1.5, atol=1e-3)
 
 
 def test_obstacle_points_are_in_the_car_frame_wherever_the_lidar_is():
