@@ -46,6 +46,7 @@ from examples.wall_follower_vs.vehicle_space_controller import (
     turn_radius_m,
 )
 from neoracer_mujoco import collision, racecar, sim
+from neoracer_mujoco.sampling import Key
 from neoracer_mujoco.scene import Car, Scene
 from neoracer_spec.neoracer import NEORACER
 
@@ -341,12 +342,12 @@ def run_trial(
     verbose: bool = False,
     log_every: int = 1,
 ) -> TrialResult:
-    """Drive one trial from a spawn pose that rng(seed) perturbs. If verbose
+    """Drive one trial from a spawn pose that Key(seed) perturbs. If verbose
     is true, print one line every log_every ticks."""
     model, car = scene.model, scene.car
     goal = params.goal
     data = sim.settle(model)
-    sim.perturb_spawn(model, data, car, np.random.default_rng(seed))
+    sim.perturb_spawn(model, data, car, Key(seed))
 
     d = driver(scene, lidar, params.control_hz)
     max_ticks = int(params.max_sim_time_s / d.dt)

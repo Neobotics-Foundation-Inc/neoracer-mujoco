@@ -14,7 +14,6 @@ from dataclasses import dataclass
 
 import mujoco
 import mujoco.viewer
-import numpy as np
 
 from examples.wall_follower_vs.dense_lidar import DenseLidarParams
 from examples.wall_follower_vs.scene_utils import load_track_scene
@@ -25,6 +24,7 @@ from examples.wall_follower_vs.vehicle_space_controller import (
     turn_radius_m,
 )
 from neoracer_mujoco import racecar, sim
+from neoracer_mujoco.sampling import Key
 from neoracer_spec.neoracer import NEORACER
 
 
@@ -50,7 +50,7 @@ def main() -> None:
     scene = load_track_scene(track)
     model, car = scene.model, scene.car
     data = sim.settle(model)
-    sim.perturb_spawn(model, data, car, np.random.default_rng(args.seed))
+    sim.perturb_spawn(model, data, car, Key(args.seed))
 
     d = driver(scene, DenseLidarParams(n_beams=args.n), TRIALS[track].control_hz)
     racer = racecar.start(racecar.params(NEORACER), scene, data)
