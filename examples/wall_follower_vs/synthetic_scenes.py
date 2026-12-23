@@ -4,15 +4,17 @@ need no MuJoCo and no random numbers.
 
 A scene is a list of 2D wall segments in the car frame
 (+X forward, +Y left, origin at the car center). cast_scan() casts the beams
-of a DenseLidarParams against the segments from the LiDAR's position. The
-same scene thus gives a scan at any beam count N.
+of a LiDAR against the segments from the LiDAR's position. The same scene
+thus gives a scan at any count of slots.
 """
 
 import math
 
 import numpy as np
 
-from examples.wall_follower_vs.dense_lidar import DenseLidarParams, Scan, scan_angles
+from examples.wall_follower_vs.scans import Scan, scan_angles
+from neoracer_mujoco.sensors import NO_RETURN
+from neoracer_spec.derive import LidarParams
 
 type Point = tuple[float, float]
 """A point (x, y) in the car frame (m)."""
@@ -35,21 +37,21 @@ def _seg_intersect(a1: Point, a2: Point, b1: Point, b2: Point) -> float | None:
     return None
 
 
-def cast_scan(walls: list[Segment], lidar: DenseLidarParams, origin: Point) -> Scan:
+def cast_scan(walls: list[Segment], lidar: LidarParams, origin: Point) -> Scan:
     """Cast the beams of lidar against walls from origin (m, the LiDAR's
     position in the car frame). Returns (angles_rad, ranges_m), ranges from
-    origin. A range is -1.0 if the beam hits no wall within max_range_m."""
+    origin. A range is NO_RETURN if the beam hits no wall within max_range."""
     angles = scan_angles(lidar)
-    ranges = np.full(lidar.n_beams, -1.0)
+    ranges = np.full(len(angles), NO_RETURN)
     for i, theta in enumerate(angles):
         far = (
-            origin[0] + math.cos(theta) * lidar.max_range_m,
-            origin[1] + math.sin(theta) * lidar.max_range_m,
+            origin[0] + math.cos(theta) * lidar.max_range,
+            origin[1] + math.sin(theta) * lidar.max_range,
         )
         crossings = [_seg_intersect(origin, far, p1, p2) for p1, p2 in walls]
         hits = [t for t in crossings if t is not None]
         if hits:
-            ranges[i] = min(hits) * lidar.max_range_m
+            ranges[i] = min(hits) * lidar.max_range
     return angles, ranges
 
 
@@ -63,7 +65,7 @@ def corridor_walls(half_width_m: float = 0.5) -> list[Segment]:
 
 
 def gap_ring_scan(
-    lidar: DenseLidarParams,
+    lidar: LidarParams,
     gap_centers_deg: list[float],
     gap_half_width_deg: float,
     barrier_range_m: float = 1.5,
@@ -78,8 +80,8 @@ def gap_ring_scan(
     small barrier_range_m only for a scan with no usable path.
     """
     angles = scan_angles(lidar)
-    ranges = np.full(lidar.n_beams, barrier_range_m)
+    ranges = np.full(len(angles), barrier_range_m)
     deg = np.degrees(angles)
     for center in gap_centers_deg:
-        ranges[np.abs(deg - center) <= gap_half_width_deg] = -1.0
+        ranges[np.abs(deg - center) <= gap_half_width_deg] = NO_RETURN
     return angles, ranges
