@@ -367,6 +367,9 @@ class Lidar:
     range_dark: Sourced[float]
     """The least range it reaches on a target of 10% reflectivity."""
     accuracy: Sourced[float]
+    latency: Sourced[float]
+    """How long a complete turn takes to reach the car's program after the
+    turn ends: the driver's and the computer's share of the scan's delay."""
 
 
 @dataclass(frozen=True)

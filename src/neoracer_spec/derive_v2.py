@@ -95,6 +95,7 @@ def lidar_params(spec: RacecarNeoV2) -> LidarParams:
         scan_rate=lidar.scan_rate.value,
         max_range=lidar.max_range.value,
         field=2 * math.pi,
+        latency=0.0,  # not measured on the V2
     )
 
 
@@ -180,6 +181,7 @@ def model(spec: RacecarNeoV2) -> ModelParams:
                 yaw=precise(math.radians(spec.lidar.yaw_degrees.value - 180)),
                 scan_rate=precise(spec.lidar.scan_rate.value),
                 field=precise(lidar_params(spec).field),
+                latency=0.0,  # not measured on the V2
             ),
             wheels=parts.Wheels(
                 half_wheelbase=precise(c.wheelbase.value / 2),

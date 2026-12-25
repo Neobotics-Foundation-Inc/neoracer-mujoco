@@ -5,7 +5,8 @@
  * RayScene's, which finds the distances that lidar.py's mj_multiRay finds.
  * Slot i points i * 360 / slots degrees clockwise from the front and reads
  * the distance (m), or NO_RETURN where the car blocks the rear or nothing
- * lies within range.
+ * lies within range. A complete turn reaches the program params.latency
+ * after it ends; until then the LiDAR reports the turn before it.
  *
  * Frame: +X forward, +Y left, +Z up.
  */
@@ -14,7 +15,7 @@ import type { MjData } from '@mujoco/mujoco';
 
 import { RayScene } from './rays.js';
 import { type Car, type Mujoco, type Scene, multiply, normalize, rotation } from './scene.js';
-import { FIELD_EPS, NO_RETURN, SLOT_EPS } from './generated/shared.js';
+import { AGE_EPS, FIELD_EPS, NO_RETURN, SLOT_EPS } from './generated/shared.js';
 import { type LidarParams, NEORACER_PARAMS } from './generated/spec.js';
 
 export type { LidarParams };
@@ -34,10 +35,19 @@ export interface LidarState {
   readonly head: number;
   /** The turn in progress. Its slots at or past head are stale. */
   readonly sweeping: Float64Array;
-  /** The last complete turn: what the LiDAR reports. */
+  /** The last complete turn whose latency has passed: what the LiDAR reports. */
   readonly scan: Float64Array;
+  /** The complete turns after scan, oldest first, whose latency has not passed yet. */
+  readonly coming: readonly Turn[];
   /** The scene's geoms, as its rays meet them. */
   readonly rays: RayScene;
+}
+
+/** A complete turn on its way to the program. */
+export interface Turn {
+  /** The time since the turn ended (s). */
+  readonly age: number;
+  readonly scan: Float64Array;
 }
 
 /**
@@ -83,6 +93,7 @@ function checkParams(params: LidarParams): void {
     params.scan_rate > 0 ? '' : `scan_rate must be > 0 Hz, not ${params.scan_rate}`,
     params.max_range > 0 ? '' : `max_range must be > 0 m, not ${params.max_range}`,
     params.field > 0 && params.field <= 2 * Math.PI ? '' : `field must be in (0, 2 pi] rad, not ${params.field}`,
+    params.latency >= 0 ? '' : `latency must be >= 0 s, not ${params.latency}`,
   ].filter((p) => p !== '');
   if (problems.length > 0) throw new Error(problems.join('; '));
 }
@@ -103,12 +114,13 @@ export function startLidar(
 ): LidarState {
   checkParams(params);
   const scan = measure(params, scene, data, rays, range(0, params.slots));
-  return { head: 0, sweeping: scan, scan, rays };
+  return { head: 0, sweeping: scan, scan, coming: [], rays };
 }
 
 /**
  * The LiDAR after a physics step of dt (s), less than a turn, that left the
- * car at the pose of data: it measures the slots that its head passed.
+ * car at the pose of data: it measures the slots that its head passed, and
+ * reports each complete turn once its latency has passed.
  */
 export function sweepLidar(
   params: LidarParams,
@@ -123,17 +135,19 @@ export function sweepLidar(
   const slots = range(Math.ceil(state.head - SLOT_EPS), Math.ceil(end - SLOT_EPS));
   const values = measure(params, scene, data, state.rays, slots.map((s) => s % n));
   let sweeping = state.sweeping.slice();
-  let scan = state.scan;
+  const coming = state.coming.map((t) => ({ age: t.age + dt, scan: t.scan }));
   slots.forEach((s, k) => {
     if (s < n) sweeping[s] = values[k];
   });
   if (end >= n - SLOT_EPS) {
-    scan = sweeping;
+    end -= n;
+    coming.push({ age: Math.max(end, 0) / (n * params.scan_rate), scan: sweeping });
     sweeping = new Float64Array(n).fill(NO_RETURN);
     slots.forEach((s, k) => {
       if (s >= n) sweeping[s - n] = values[k];
     });
-    end -= n;
   }
-  return { head: Math.max(end, 0), sweeping, scan, rays: state.rays };
+  const arrived = coming.filter((t) => t.age >= params.latency - AGE_EPS).length;
+  const scan = arrived > 0 ? coming[arrived - 1].scan : state.scan;
+  return { head: Math.max(end, 0), sweeping, scan, coming: coming.slice(arrived), rays: state.rays };
 }

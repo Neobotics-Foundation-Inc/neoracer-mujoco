@@ -105,6 +105,9 @@ class LidarBeams:
     """Turns of its head a second."""
     field: float
     """The bearings it sees, centered on bearing 0."""
+    latency: float
+    """How long a complete turn takes to reach the program after the turn
+    ends."""
 
 
 @dataclass(frozen=True)

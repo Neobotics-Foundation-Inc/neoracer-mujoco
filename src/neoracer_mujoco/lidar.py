@@ -16,6 +16,10 @@ racecar_core scan. It holds the distance (m) to the first geom along its
 ray, or NO_RETURN (-1, as a rangefinder reads) for a blocked slot or no geom
 within range. LidarParams holds the numbers.
 
+A complete turn reaches the program LidarParams.latency after it ends, as
+the driver and the computer pass it on; until then the LiDAR reports the
+turn before it.
+
 LidarParams (neoracer_spec.derive) defaults to the NeoRacer's LakiBeam L1. The model
 sees every geom out to its range on a bright target; its range on a dark
 one, its accuracy, a minimum range and missed returns are not modeled.
@@ -50,21 +54,37 @@ class LidarState:
     sweeping: Scan
     """The turn in progress. Its slots at or past head are stale."""
     scan: Scan
-    """The last complete turn: what the LiDAR reports."""
+    """The last complete turn whose latency has passed: what the LiDAR
+    reports."""
+    coming: tuple[Turn, ...]
+    """The complete turns after scan, oldest first, whose latency has not
+    passed yet."""
+
+
+@dataclass(frozen=True)
+class Turn:
+    """A complete turn on its way to the program."""
+
+    age: float
+    """The time since the turn ended (s)."""
+    scan: Scan
 
 
 def start(
     params: LidarParams, model: mujoco.MjModel, data: mujoco.MjData, car: Car
 ) -> LidarState:
     """The LiDAR of a car that has stood still at the pose of data for a
-    turn: its scan is complete, and a new turn begins."""
+    turn and its latency: its scan is complete, and a new turn begins."""
     scan = _measure(params, model, data, car, np.arange(params.slots))
-    return LidarState(head=0.0, sweeping=scan, scan=scan)
+    return LidarState(head=0.0, sweeping=scan, scan=scan, coming=())
 
 
 SLOT_EPS = 1e-9
 """The part of a slot below which the head has not reached it: a step that
 lands on a slot, up to rounding, does not measure it."""
+AGE_EPS = 1e-12
+"""The part of a second below which a turn's age reaches its latency: a turn
+that arrives at a step, up to rounding, arrives at that step."""
 
 
 def sweep(
@@ -76,21 +96,29 @@ def sweep(
     dt: float,
 ) -> LidarState:
     """The LiDAR after a physics step of dt (s), less than a turn, that left
-    the car at the pose of data: it measures the slots that its head passed."""
+    the car at the pose of data: it measures the slots that its head passed,
+    and reports each complete turn once its latency has passed."""
     n = params.slots
     end = state.head + n * params.scan_rate * dt
     if not 0 < end - state.head < n:
         raise ValueError(f"a step of {dt} s is not between 0 and a turn")
     slots = np.arange(math.ceil(state.head - SLOT_EPS), math.ceil(end - SLOT_EPS))
     values = _measure(params, model, data, car, slots % n)
-    sweeping, scan = state.sweeping.copy(), state.scan
+    sweeping = state.sweeping.copy()
+    coming = tuple(Turn(t.age + dt, t.scan) for t in state.coming)
     done = slots < n
     sweeping[slots[done]] = values[done]
     if end >= n - SLOT_EPS:  # the turn is complete
-        scan, sweeping = sweeping, np.full(n, NO_RETURN)
-        sweeping[slots[~done] - n] = values[~done]
         end -= n
-    return LidarState(head=max(end, 0.0), sweeping=sweeping, scan=scan)
+        ended = max(end, 0.0) / (n * params.scan_rate)  # s ago
+        coming += (Turn(ended, sweeping),)
+        sweeping = np.full(n, NO_RETURN)
+        sweeping[slots[~done] - n] = values[~done]
+    arrived = sum(t.age >= params.latency - AGE_EPS for t in coming)
+    scan = coming[arrived - 1].scan if arrived else state.scan
+    return LidarState(
+        head=max(end, 0.0), sweeping=sweeping, scan=scan, coming=coming[arrived:]
+    )
 
 
 def _measure(
