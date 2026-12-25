@@ -95,15 +95,16 @@ def test_a_template_that_holds_a_number_of_the_spec_is_refused():
 
 def test_a_beam_reads_the_range_when_the_head_passed_it_in_the_last_turn():
     """Each LiDAR rangefinder reads what an instant rangefinder at its site
-    read when the head passed the beam in the last complete turn, as the
-    driver's scan reports it. MuJoCo times a sample to the physics step, so
-    a new turn can show a step early or late."""
+    read when the head passed the beam in the last turn that ended the
+    scan's latency ago, as the driver's scan reports it. MuJoCo times a
+    sample to the physics step, so a new turn can show a step early or
+    late."""
     bearings = range(0, 360, 45)
     cars = (
-        (assets.DEFAULT_CAR, MODEL.common.lidar.scan_rate),
-        (assets.V2_CAR, derive_v2.model(RACECAR_NEO_V2).common.lidar.scan_rate),
+        (assets.DEFAULT_CAR, MODEL.common.lidar),
+        (assets.V2_CAR, derive_v2.model(RACECAR_NEO_V2).common.lidar),
     )
-    for path, scan_rate in cars:
+    for path, beams in cars:
         car = assets.from_file(path)
         for bearing in bearings:
             beam = car.sensor(f"lidar_{bearing:03d}")
@@ -131,7 +132,7 @@ def test_a_beam_reads_the_range_when_the_head_passed_it_in_the_last_turn():
             readings.append([data.bind_scalar(s).data[0] for s in timed])
             truths.append([data.bind_scalar(s).data[0] for s in instant])
         truth = np.array(truths)
-        period = 1.0 / scan_rate
+        period = 1.0 / beams.scan_rate
         # The ranges change as the car drives, so the law is not trivial.
         assert np.mean(np.array(readings) != truth) > 0.8, path
         for k, now in enumerate(times):
@@ -139,7 +140,7 @@ def test_a_beam_reads_the_range_when_the_head_passed_it_in_the_last_turn():
                 passes = (-bearing) % 360 / 360  # when in a turn
                 steps = []
                 for t in (now - dt, now, now + dt):
-                    end = math.floor(t / period + 1e-9) * period
+                    end = math.floor((t - beams.latency) / period + 1e-9) * period
                     passed = end - (1.0 - passes) * period
                     steps.append(round((passed - times[0]) / dt))
                 if min(steps) < 1 or max(steps) + 1 >= len(times):

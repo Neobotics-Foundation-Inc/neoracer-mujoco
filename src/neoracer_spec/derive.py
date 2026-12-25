@@ -60,6 +60,9 @@ class LidarParams:
     """Its range on a bright target."""
     field: float
     """The bearings it sees, centered on the front."""
+    latency: float
+    """How long a complete turn takes to reach the program after the turn
+    ends."""
 
     def __post_init__(self) -> None:
         if self.slots < 1:
@@ -70,6 +73,8 @@ class LidarParams:
             raise ValueError(f"max_range must be > 0 m, not {self.max_range}")
         if not 0.0 < self.field <= 2 * math.pi:
             raise ValueError(f"field must be in (0, 2 pi] rad, not {self.field}")
+        if not self.latency >= 0.0:
+            raise ValueError(f"latency must be >= 0 s, not {self.latency}")
 
 
 def lidar_params(spec: Spec) -> LidarParams:
@@ -81,6 +86,7 @@ def lidar_params(spec: Spec) -> LidarParams:
         scan_rate=lidar.scan_rate.value,
         max_range=lidar.range_bright.value,
         field=math.radians(lidar.field_degrees.value),
+        latency=lidar.latency.value,
     )
 
 
@@ -270,6 +276,7 @@ def model(spec: Spec) -> ModelParams:
                 yaw=0.0,
                 scan_rate=precise(spec.lidar.scan_rate.value),
                 field=precise(lidar_params(spec).field),
+                latency=precise(spec.lidar.latency.value),
             ),
             wheels=parts.Wheels(
                 half_wheelbase=precise(c.wheelbase.value / 2),
