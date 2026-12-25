@@ -12,19 +12,16 @@ pid_update): an error under error_deadband reads as none, the integral is
 held within integral_limit, and the derivative is the error's change over
 the period.
 
-This module computes the same pulse, and from it the throttle that
-sim.apply_command writes: the share of the battery's voltage that the ESC
-gives the motor, in [-1, 1]. The ESC gives none for a pulse under its
-esc_dead_zone, and past it a share that grows in proportion to the pulse,
-to all of it at full_throttle_pulse. A period ends at the first physics step
-on or after each tick, as the encoder's window does, and the throttle holds
-until the next one. Its functions work on one car's values and on a batch's,
-one a row (encoder.Value); the rows of a batch tick together, and
-batch.drive runs them.
+This module computes the same pulse, as the throttle that sim.apply_command
+writes: the pulse over the ESC's full_throttle_pulse, the share of the
+battery's voltage that the motor gets, held within [-1, 1]. A period ends at
+the first physics step on or after each tick, as the encoder's window does,
+and the throttle holds until the next one. Its functions work on one car's
+values and on a batch's, one a row (encoder.Value); the rows of a batch tick
+together, and batch.drive runs them.
 
-Limit: the ESC's output past its dead zone is taken as proportional to the
-pulse (spec.Esc.full_throttle_pulse). Only the dead zone is fitted to a
-car, from its steady speeds.
+Limit: the ESC's output is taken as proportional to the pulse past neutral
+(spec.Esc.full_throttle_pulse). Nobody has measured it.
 """
 
 from dataclasses import dataclass
@@ -150,22 +147,13 @@ def tick(
         -params.pulse_limit,
         params.pulse_limit,
     )
-    throttle = esc(params, pulse)
+    throttle = np.clip(pulse / params.full_throttle_pulse, -1.0, 1.0)
     stopped = np.abs(commanded) < params.stop_speed
     return (
         np.where(stopped, 0.0, new_integral)[()],
         np.where(stopped, 0.0, new_error)[()],
         np.where(stopped, 0.0, throttle)[()],
     )
-
-
-def esc(params: SpeedLoopParams, pulse: Value) -> Value:
-    """The share of the battery's voltage, in [-1, 1], that the ESC gives the
-    motor for pulse (us past neutral): none under esc_dead_zone, and past it
-    a share in proportion, all of it at full_throttle_pulse."""
-    zone = params.esc_dead_zone
-    share = (np.abs(pulse) - zone) / (params.full_throttle_pulse - zone)
-    return (np.sign(pulse) * np.clip(share, 0.0, 1.0))[()]
 
 
 def feed_forward(params: SpeedLoopParams, commanded: Value) -> Value:

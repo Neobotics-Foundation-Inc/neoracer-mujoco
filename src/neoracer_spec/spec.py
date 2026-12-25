@@ -197,12 +197,10 @@ class Esc:
     neutral: Sourced[Literal["brake", "coast"]]
     """What the motor does at neutral throttle: short its windings (brake) or
     leave them open (coast). The model only brakes, so derive refuses coast."""
-    dead_zone: Sourced[float]
-    """The pulse past neutral under which the motor gets no voltage (us)."""
     full_throttle_pulse: Sourced[float]
     """The pulse past neutral at which the motor gets the battery's whole
-    voltage (us). From dead_zone to it, the model gives the motor a share of
-    the voltage that grows in proportion to the pulse."""
+    voltage (us). Under it, the model gives the motor that share of the
+    voltage."""
 
 
 @dataclass(frozen=True)
@@ -311,18 +309,6 @@ class SpeedController:
     """The most pulse that the loop sends either way (us)."""
     max_speed: Sourced[float]
     """The speed that a program's full speed commands."""
-    steady_speeds: Sourced[tuple[SteadySpeed, ...]]
-    """The car's steady speeds on the flat, which Esc.dead_zone is fitted
-    to."""
-
-
-@dataclass(frozen=True)
-class SteadySpeed:
-    """The speed that the car's encoder reports once the car has settled at
-    a commanded speed, driving straight on the flat."""
-
-    commanded: float
-    speed: float
 
 
 @dataclass(frozen=True)

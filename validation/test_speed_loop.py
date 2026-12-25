@@ -76,7 +76,7 @@ def test_a_tick_from_rest_is_the_firmwares_pid_from_a_cleared_loop():
     the error is the commanded speed v, its integral v T and its change v / T
     over the period T. The pulse is the feed-forward plus the PID's output
     truncated to a microsecond, held within pulse_limit, and the throttle is
-    what the ESC gives for the pulse."""
+    the pulse over full_throttle_pulse."""
     period = PARAMS.measure.window
     for v in (0.3, 1.0, -0.6, 2.0, -6.0):
         with case(v):
@@ -85,24 +85,8 @@ def test_a_tick_from_rest_is_the_firmwares_pid_from_a_cleared_loop():
             pid = PARAMS.kp * v + PARAMS.ki * v * period + PARAMS.kd * v / period
             pulse = speed_loop.feed_forward(PARAMS, v) + math.trunc(pid)
             pulse = min(max(pulse, -PARAMS.pulse_limit), PARAMS.pulse_limit)
-            assert first.throttle == speed_loop.esc(PARAMS, pulse)
+            assert first.throttle == pulse / PARAMS.full_throttle_pulse
             assert -1.0 <= first.throttle <= 1.0
-
-
-def test_the_esc_gives_nothing_in_its_dead_zone_and_all_at_full_throttle():
-    """The ESC's share of the voltage is 0 up to its dead zone, all of it from
-    full_throttle_pulse, the same either way, and grows in proportion between:
-    with no dead zone, it is the pulse over full_throttle_pulse."""
-    zone, full = PARAMS.esc_dead_zone, PARAMS.full_throttle_pulse
-    open_zone = copy.replace(PARAMS, esc_dead_zone=0.0)
-    for pulse in (0.0, zone / 2, zone, (zone + full) / 2, full, PARAMS.pulse_limit):
-        with case(pulse):
-            share = speed_loop.esc(PARAMS, pulse)
-            assert speed_loop.esc(PARAMS, -pulse) == -share
-            assert share == (
-                0.0 if pulse <= zone else min((pulse - zone) / (full - zone), 1.0)
-            )
-            assert speed_loop.esc(open_zone, pulse) == min(pulse / full, 1.0)
 
 
 def test_an_esc_at_full_voltage_before_the_pulse_limit_holds_full_throttle():
@@ -122,8 +106,7 @@ def test_a_loop_that_the_firmware_cannot_be_is_refused():
     """A loop must send neutral for a commanded speed of 0, so its stop speed
     must be positive, as must its pulse limits and its max speed. A negative
     gain, bound or feed-forward would turn its part of the loop around; 0
-    turns it off. The ESC's dead zone must leave some of the pulse to the
-    motor, below full_throttle_pulse."""
+    turns it off."""
 
     def loop(name: str, value: float) -> SpeedLoopParams:
         fields: dict[str, Any] = {**vars(PARAMS), name: value}
@@ -137,9 +120,6 @@ def test_a_loop_that_the_firmware_cannot_be_is_refused():
         with case(name), pytest.raises(ValueError, match=name):
             loop(name, -1.0)
         loop(name, 0.0)
-    for bad in (-1.0, PARAMS.full_throttle_pulse):
-        with case(bad), pytest.raises(ValueError, match="esc_dead_zone"):
-            loop("esc_dead_zone", bad)
 
 
 def test_a_batchs_rows_tick_as_cars_of_their_own():
@@ -254,8 +234,8 @@ def test_an_error_under_the_deadband_reads_as_none():
     states = _run(loose, [v] * round(0.2 / DT), _turning(omega, 0.2))
     ticks = [s for s in states if s.measure.span == 0.0]
     assert all(s.integral == 0.0 for s in ticks)
-    assert ticks[-1].throttle == speed_loop.esc(
-        loose, speed_loop.feed_forward(loose, v)
+    assert ticks[-1].throttle == speed_loop.feed_forward(loose, v) / (
+        loose.full_throttle_pulse
     )
 
 

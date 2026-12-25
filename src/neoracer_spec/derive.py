@@ -142,8 +142,6 @@ class SpeedLoopParams:
     """The most pulse that the feed-forward sends (us)."""
     pulse_limit: float
     """The most pulse that the loop sends either way (us)."""
-    esc_dead_zone: float
-    """The pulse under which the ESC gives the motor no voltage (us)."""
     full_throttle_pulse: float
     """The pulse at which the ESC gives the motor the battery's whole voltage
     (us)."""
@@ -160,11 +158,6 @@ class SpeedLoopParams:
         if not 0.0 <= self.deadband <= self.feed_forward_limit:
             raise ValueError(
                 f"deadband must be in [0, feed_forward_limit], not {self.deadband}"
-            )
-        if not 0.0 <= self.esc_dead_zone < self.full_throttle_pulse:
-            raise ValueError(
-                "esc_dead_zone must be in [0, full_throttle_pulse), not"
-                f" {self.esc_dead_zone}"
             )
 
 
@@ -215,7 +208,6 @@ def speed_loop_params(spec: Spec) -> SpeedLoopParams:
         deadband=s.deadband.value,
         feed_forward_limit=s.feed_forward_limit.value,
         pulse_limit=s.pulse_limit.value,
-        esc_dead_zone=spec.esc.dead_zone.value,
         full_throttle_pulse=spec.esc.full_throttle_pulse.value,
         max_speed=s.max_speed.value,
     )
