@@ -122,7 +122,8 @@ def test_a_loop_that_the_firmware_cannot_be_is_refused():
     """A loop must send neutral for a commanded speed of 0, so its stop speed
     must be positive, as must its pulse limits and its max speed. A negative
     gain, bound or feed-forward would turn its part of the loop around; 0
-    turns it off."""
+    turns it off. The ESC's dead zone must leave some of the pulse to the
+    motor, below full_throttle_pulse."""
 
     def loop(name: str, value: float) -> SpeedLoopParams:
         fields: dict[str, Any] = {**vars(PARAMS), name: value}
@@ -136,6 +137,9 @@ def test_a_loop_that_the_firmware_cannot_be_is_refused():
         with case(name), pytest.raises(ValueError, match=name):
             loop(name, -1.0)
         loop(name, 0.0)
+    for bad in (-1.0, PARAMS.full_throttle_pulse):
+        with case(bad), pytest.raises(ValueError, match="esc_dead_zone"):
+            loop("esc_dead_zone", bad)
 
 
 def test_a_batchs_rows_tick_as_cars_of_their_own():

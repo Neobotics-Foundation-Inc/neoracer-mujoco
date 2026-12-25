@@ -349,7 +349,9 @@ def test_the_steady_speeds_take_the_cars_speeds(scene):
     error_deadband of the car's: inside it the loop does not correct, so a
     loop settles anywhere there. The steady speed is the encoder's mean over
     the last second of the car's step."""
-    for step, seconds in zip(CAR.speed_controller.steady_speeds.value, (3.0, 2.5, 2.0)):
+    for step, seconds in zip(
+        CAR.speed_controller.steady_speeds.value, (3.0, 2.5, 2.0), strict=True
+    ):
         data = sim.settle(scene.model)
         car = racecar.start(racecar.params(CAR), scene, data)
         car = racecar.ask(car, SpeedAngle(target=step.commanded, steer=0.0))
