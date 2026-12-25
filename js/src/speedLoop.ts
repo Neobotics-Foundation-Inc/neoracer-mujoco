@@ -3,9 +3,9 @@
  * speed_loop.py computes it: every period it measures the speed as the
  * encoder does, with a filter of its own, and sets the ESC's pulse from a
  * feed-forward on the commanded speed and a PID on the error. Under
- * stop_speed it sends neutral and starts over. The throttle is the pulse
- * over the ESC's full_throttle_pulse, held within [-1, 1], and holds
- * between ticks.
+ * stop_speed it sends neutral and starts over. The throttle is the share of
+ * the battery's voltage that the ESC gives the motor for the pulse (esc),
+ * and holds between ticks.
  */
 
 import { type EncoderState, startEncoder, stepEncoder } from './encoder.js';
@@ -34,8 +34,9 @@ const clamp = (x: number, low: number, high: number) => Math.min(Math.max(x, low
 /**
  * The loop of a car at rest, its drivetrain at angle (rad): neutral. Throw
  * if a field of SPEED_LOOP_POSITIVE is not positive, a field of
- * SPEED_LOOP_NONNEGATIVE is negative, or deadband is not in
- * [0, feed_forward_limit], as SpeedLoopParams does, or if its measure is not
+ * SPEED_LOOP_NONNEGATIVE is negative, deadband is not in
+ * [0, feed_forward_limit] or esc_dead_zone in [0, full_throttle_pulse), as
+ * SpeedLoopParams does, or if its measure is not
  * an encoder's (startEncoder).
  */
 export function startSpeedLoop(params: SpeedLoopParams, angle: number): SpeedLoopState {
@@ -45,6 +46,9 @@ export function startSpeedLoop(params: SpeedLoopParams, angle: number): SpeedLoo
     params.deadband >= 0 && params.deadband <= params.feed_forward_limit
       ? ''
       : `deadband must be in [0, feed_forward_limit], not ${params.deadband}`,
+    params.esc_dead_zone >= 0 && params.esc_dead_zone < params.full_throttle_pulse
+      ? ''
+      : `esc_dead_zone must be in [0, full_throttle_pulse), not ${params.esc_dead_zone}`,
   ].filter((p) => p !== '');
   if (problems.length > 0) throw new Error(problems.join('; '));
   return { measure: startEncoder(params.measure, angle), integral: 0, error: 0, throttle: 0 };
@@ -74,6 +78,16 @@ export function feedForward(params: SpeedLoopParams, commanded: number): number 
 }
 
 /**
+ * The share of the battery's voltage, in [-1, 1], that the ESC gives the
+ * motor for pulse (us past neutral): none under esc_dead_zone, and past it
+ * a share in proportion, all of it at full_throttle_pulse.
+ */
+export function esc(params: SpeedLoopParams, pulse: number): number {
+  const zone = params.esc_dead_zone;
+  return Math.sign(pulse) * clamp((Math.abs(pulse) - zone) / (params.full_throttle_pulse - zone), 0, 1);
+}
+
+/**
  * The loop after a physics step of dt (s) that left the drivetrain at angle
  * (rad), with commanded (m/s) the speed asked for.
  */
@@ -94,5 +108,5 @@ export function stepSpeedLoop(
   const derivative = (error - state.error) / period;
   const pid = params.kp * error + params.ki * integral + params.kd * derivative;
   const pulse = clamp(feedForward(params, commanded) + Math.trunc(pid), -params.pulse_limit, params.pulse_limit);
-  return { measure, integral, error, throttle: clamp(pulse / params.full_throttle_pulse, -1, 1) };
+  return { measure, integral, error, throttle: esc(params, pulse) };
 }
