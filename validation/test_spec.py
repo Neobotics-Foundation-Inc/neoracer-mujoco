@@ -21,7 +21,8 @@ import pytest
 from cases import case
 
 import neoracer_spec
-from neoracer_mujoco import assets, contract, sensors, sim
+from neoracer_mujoco import assets, contract, racecar, sensors, sim
+from neoracer_mujoco.command import SpeedAngle
 from neoracer_mujoco.control import ControlCommand
 from neoracer_spec import (
     ackermann,
@@ -341,6 +342,28 @@ def test_the_steps_at_rest_take_the_cars_times(scene):
         with case(name):
             assert first == pytest.approx(steps.first_motion, abs=0.015)
             assert last == pytest.approx(end, abs=0.015)
+
+
+def test_the_steady_speeds_take_the_cars_speeds(scene):
+    """The model, driven straight from rest at each commanded speed of the
+    car's speed steps, reports a steady speed within the speed loop's
+    error_deadband of the car's: inside it the loop does not correct, so a
+    loop settles anywhere there. The steady speed is the encoder's mean over
+    the last second of the car's step."""
+    for step, seconds in zip(
+        CAR.speed_controller.steady_speeds.value, (3.0, 2.5, 2.0), strict=True
+    ):
+        data = sim.settle(scene.model)
+        car = racecar.start(racecar.params(CAR), scene, data)
+        car = racecar.ask(car, SpeedAngle(target=step.commanded, steer=0.0))
+        speeds = []
+        for i in range(round(seconds / scene.model.opt.timestep)):
+            car = racecar.step(scene, data, car)
+            if (i + 1) * scene.model.opt.timestep > seconds - 1.0:
+                speeds.append(float(car.encoder.state.speed))
+        with case(step.commanded):
+            deadband = CAR.speed_controller.error_deadband.value
+            assert np.mean(speeds) == pytest.approx(step.speed, abs=deadband)
 
 
 def test_full_lock_turns_the_inner_wheel_to_its_lock():

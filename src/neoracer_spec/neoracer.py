@@ -38,6 +38,7 @@ from .spec import (
     ServoSteps,
     Spec,
     SpeedController,
+    SteadySpeed,
     Steering,
     SteeringServo,
     Suspension,
@@ -125,6 +126,18 @@ STEPS_AT_REST = Source(
 SERVO_FIT = Source(
     "model fit",
     "fitted in the MuJoCo model, assets/neoracer.xml, to the steps at rest;"
+    " validation/test_spec.py holds the model to them",
+)
+SPEED_STEPS = Source(
+    "speed steps",
+    "speed steps on one NeoRacer (firmware NEORACER_V1.2-20260714) driving"
+    " straight on a garage floor, 2026-12-19: from rest, 0.3, 0.6 and 1.2 m/s"
+    " commanded through racecar_core for 3, 2.5 and 2 s, the encoder's"
+    " speed logged at 30 Hz",
+)
+DRIVE_FIT = Source(
+    "model fit",
+    "fitted in the MuJoCo model, assets/neoracer.xml, to the speed steps;"
     " validation/test_spec.py holds the model to them",
 )
 WALL_DRIVE = Source(
@@ -267,6 +280,16 @@ NEORACER = Spec(
             "the model's motor brakes at 0 V; nobody has said whether the ESC"
             " brakes or coasts",
         ),
+        dead_zone=calibrated(
+            68.0,
+            DRIVE_FIT,
+            "the steady speeds at 0.3, 0.6 and 1.2 m/s",
+            note="without a dead zone the model settles 0.11 m/s too fast at"
+            " 0.3 m/s: the firmware's 90 us feed-forward deadband all reaches"
+            " the motor. From 64 to 72 us the model holds each steady speed"
+            " within 0.04 m/s, inside the loop's error_deadband, so the fit"
+            " pins the dead zone only to that range",
+        ),
         full_throttle_pulse=assumed(
             500.0,
             FIRMWARE,
@@ -381,6 +404,15 @@ NEORACER = Spec(
             6.0,
             FIRMWARE,
             note="MAX_SPEED_FORWARD; the driver's max_speed_mps agrees",
+        ),
+        steady_speeds=measured(
+            (
+                SteadySpeed(commanded=0.3, speed=0.312),
+                SteadySpeed(commanded=0.6, speed=0.576),
+                SteadySpeed(commanded=1.2, speed=1.145),
+            ),
+            SPEED_STEPS,
+            note="the encoder's mean over the last second of each step",
         ),
     ),
     encoder=MotorEncoder(

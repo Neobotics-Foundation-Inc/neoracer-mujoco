@@ -184,6 +184,8 @@ test('a speed loop that the firmware cannot be is refused at the start', () => {
     ...['stop_speed', 'pulse_limit', 'full_throttle_pulse', 'max_speed'].map((name) => ({ [name]: 0 })),
     ...['kp', 'ki', 'kd', 'integral_limit', 'error_deadband', 'feed_forward'].map((name) => ({ [name]: -1 })),
     { deadband: 600 },
+    { esc_dead_zone: -1 },
+    { esc_dead_zone: SPEED_LOOP.full_throttle_pulse },
   ];
   for (const bad of bads) {
     assert.throws(() => startSpeedLoop({ ...SPEED_LOOP, ...bad }, 0), Error, JSON.stringify(bad));
