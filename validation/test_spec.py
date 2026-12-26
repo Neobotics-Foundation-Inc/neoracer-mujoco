@@ -344,6 +344,47 @@ def test_the_steps_at_rest_take_the_cars_times(scene):
             assert last == pytest.approx(end, abs=0.015)
 
 
+def test_the_wall_drive_takes_the_cars_delay():
+    """The model, driven from rest straight at a flat wall as the car was
+    and logged as the car was, every 1/60 s, reports the front beam's range
+    within 0.015 s of the car's delay after its encoder's distance driven. The
+    distance driven is the encoder's speed integrated, and the delay is the
+    shift that best fits range = start - scale * driven."""
+    drive = CAR.lidar.wall_drive.value
+    track = os.path.join(assets.TRACK_DIR, "straight_corridor.xml")
+    bare = assets.compose(mujoco.MjSpec.from_file(track), visuals=False)
+    lidar_x = sim.settle(bare.model).bind_scalar(bare.car.lidar).xpos[0]
+    spec = mujoco.MjSpec.from_file(track)
+    spec.worldbody.add_geom(
+        type=mujoco.mjtGeom.mjGEOM_BOX,
+        size=[0.01, 1.0, 0.25],
+        pos=[lidar_x + drive.distance + 0.01, 0.0, 0.25],
+    )
+    scene = assets.compose(spec, visuals=False)
+    dt, log = scene.model.opt.timestep, 1 / 60
+    data = sim.settle(scene.model)
+    car = racecar.start(racecar.params(CAR), scene, data)
+    rows = []
+    for i in range(round((drive.seconds + 1.5) / dt)):
+        t = i * dt
+        if t >= len(rows) * log - 1e-9:
+            rows.append((t, float(car.encoder.state.speed), car.lidar.state.scan[0]))
+        target = drive.speed if t < drive.seconds else 0.0
+        car = racecar.step(scene, data, racecar.ask(car, SpeedAngle(target, 0.0)))
+    t, speed, range_ = np.array(rows).T
+    driven = np.concatenate(
+        [[0.0], np.cumsum(np.diff(t) * (speed[1:] + speed[:-1]) / 2)]
+    )
+
+    def misfit(shift: float) -> float:
+        x = np.interp(t - shift, t, driven)
+        fit = np.linalg.lstsq(np.c_[np.ones_like(x), x], range_, rcond=None)
+        return float(np.std(range_ - np.c_[np.ones_like(x), x] @ fit[0]))
+
+    delay = min(np.arange(0.0, 0.2, 0.002), key=misfit)
+    assert delay == pytest.approx(drive.delay, abs=0.015)
+
+
 def test_the_steady_speeds_take_the_cars_speeds(scene):
     """The model, driven straight from rest at each commanded speed of the
     car's speed steps, reports a steady speed within the speed loop's
