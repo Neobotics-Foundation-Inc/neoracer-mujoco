@@ -127,7 +127,8 @@ def collision_shape(s: parts.CollisionBox | parts.CollisionMesh) -> list[Edit]:
 def lidar_beams(lid: parts.LidarBeams) -> list[Edit]:
     """The mount and the eight beams: each beam's site points its
     rangefinder along its bearing, and its rangefinder reads as the
-    LiDAR's driver reports the beam (beam_timing)."""
+    LiDAR's driver reports the beam (beam_timing), the scan's latency
+    later."""
     edits = put(
         named("site", names.LIDAR_SITE),
         pos=numbers(*lid.position),
@@ -144,7 +145,7 @@ def lidar_beams(lid: parts.LidarBeams) -> list[Edit]:
             pos=numbers(*lid.position),
             zaxis=numbers(x, y, 0),
         )
-        edits += _beam_edits(lid.scan_rate, bearing)
+        edits += _beam_edits(lid.scan_rate, lid.latency, bearing)
     return edits
 
 
@@ -165,13 +166,15 @@ def beam_timing(scan_rate: float, bearing: int) -> tuple[float, float, float]:
     return period, phase, (1.0 - passes) * period
 
 
-def _beam_edits(scan_rate: float, bearing: int) -> list[Edit]:
-    """The attributes of the beam's rangefinder that time its readings."""
+def _beam_edits(scan_rate: float, latency: float, bearing: int) -> list[Edit]:
+    """The attributes of the beam's rangefinder that time its readings: as
+    beam_timing gives them, with the scan latency (s) later."""
     period, phase, delay = beam_timing(scan_rate, bearing)
+    delay += latency
     return put(
         named("rangefinder", f"lidar_{bearing:03d}"),
-        # Two samples: the one the beam shows, and the next until it shows.
-        nsample="2",
+        # The sample the beam shows, and each one after it until it shows.
+        nsample=str(math.ceil(delay / period - 1e-9) + 1),
         interval=numbers(period, phase),
         delay=number(delay),
     )

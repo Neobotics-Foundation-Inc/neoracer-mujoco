@@ -44,8 +44,9 @@ def main(out: str) -> None:
         angle = batch.drive_angle(model, car, data.qpos)
         state = encoder.step(params, state, angle, model.opt.timestep)
 
-    # A turn swept from 13 poses, each 1 cm to the left of the last.
-    lidar_params = derive(NEORACER).lidar
+    # A turn swept from 13 poses, each 1 cm to the left of the last, with no
+    # latency, so that the scan is the turn just swept.
+    lidar_params = dataclasses.replace(derive(NEORACER).lidar, latency=0.0)
     poses = []
     sweep_data = sim.settle(model)
     joint = sweep_data.bind_scalar(car.joint)

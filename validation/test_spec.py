@@ -96,15 +96,16 @@ def test_a_template_that_holds_a_number_of_the_spec_is_refused():
 
 def test_a_beam_reads_the_range_when_the_head_passed_it_in_the_last_turn():
     """Each LiDAR rangefinder reads what an instant rangefinder at its site
-    read when the head passed the beam in the last complete turn, as the
-    driver's scan reports it. MuJoCo times a sample to the physics step, so
-    a new turn can show a step early or late."""
+    read when the head passed the beam in the last turn that ended the
+    scan's latency ago, as the driver's scan reports it. MuJoCo times a
+    sample to the physics step, so a new turn can show a step early or
+    late."""
     bearings = range(0, 360, 45)
     cars = (
-        (assets.DEFAULT_CAR, MODEL.common.lidar.scan_rate),
-        (assets.V2_CAR, derive_v2.model(RACECAR_NEO_V2).common.lidar.scan_rate),
+        (assets.DEFAULT_CAR, MODEL.common.lidar),
+        (assets.V2_CAR, derive_v2.model(RACECAR_NEO_V2).common.lidar),
     )
-    for path, scan_rate in cars:
+    for path, beams in cars:
         car = assets.from_file(path)
         for bearing in bearings:
             beam = car.sensor(f"lidar_{bearing:03d}")
@@ -132,7 +133,7 @@ def test_a_beam_reads_the_range_when_the_head_passed_it_in_the_last_turn():
             readings.append([data.bind_scalar(s).data[0] for s in timed])
             truths.append([data.bind_scalar(s).data[0] for s in instant])
         truth = np.array(truths)
-        period = 1.0 / scan_rate
+        period = 1.0 / beams.scan_rate
         # The ranges change as the car drives, so the law is not trivial.
         assert np.mean(np.array(readings) != truth) > 0.8, path
         for k, now in enumerate(times):
@@ -140,7 +141,7 @@ def test_a_beam_reads_the_range_when_the_head_passed_it_in_the_last_turn():
                 passes = (-bearing) % 360 / 360  # when in a turn
                 steps = []
                 for t in (now - dt, now, now + dt):
-                    end = math.floor(t / period + 1e-9) * period
+                    end = math.floor((t - beams.latency) / period + 1e-9) * period
                     passed = end - (1.0 - passes) * period
                     steps.append(round((passed - times[0]) / dt))
                 if min(steps) < 1 or max(steps) + 1 >= len(times):
@@ -341,6 +342,47 @@ def test_the_steps_at_rest_take_the_cars_times(scene):
         with case(name):
             assert first == pytest.approx(steps.first_motion, abs=0.015)
             assert last == pytest.approx(end, abs=0.015)
+
+
+def test_the_wall_drive_takes_the_cars_delay():
+    """The model, driven from rest straight at a flat wall as the car was
+    and logged as the car was, every 1/60 s, reports the front beam's range
+    within 0.015 s of the car's delay after its encoder's distance driven. The
+    distance driven is the encoder's speed integrated, and the delay is the
+    shift that best fits range = start - scale * driven."""
+    drive = CAR.lidar.wall_drive.value
+    track = os.path.join(assets.TRACK_DIR, "straight_corridor.xml")
+    bare = assets.compose(mujoco.MjSpec.from_file(track), visuals=False)
+    lidar_x = sim.settle(bare.model).bind_scalar(bare.car.lidar).xpos[0]
+    spec = mujoco.MjSpec.from_file(track)
+    spec.worldbody.add_geom(
+        type=mujoco.mjtGeom.mjGEOM_BOX,
+        size=[0.01, 1.0, 0.25],
+        pos=[lidar_x + drive.distance + 0.01, 0.0, 0.25],
+    )
+    scene = assets.compose(spec, visuals=False)
+    dt, log = scene.model.opt.timestep, 1 / 60
+    data = sim.settle(scene.model)
+    car = racecar.start(racecar.params(CAR), scene, data)
+    rows = []
+    for i in range(round((drive.seconds + 1.5) / dt)):
+        t = i * dt
+        if t >= len(rows) * log - 1e-9:
+            rows.append((t, float(car.encoder.state.speed), car.lidar.state.scan[0]))
+        target = drive.speed if t < drive.seconds else 0.0
+        car = racecar.step(scene, data, racecar.ask(car, SpeedAngle(target, 0.0)))
+    t, speed, range_ = np.array(rows).T
+    driven = np.concatenate(
+        [[0.0], np.cumsum(np.diff(t) * (speed[1:] + speed[:-1]) / 2)]
+    )
+
+    def misfit(shift: float) -> float:
+        x = np.interp(t - shift, t, driven)
+        fit = np.linalg.lstsq(np.c_[np.ones_like(x), x], range_, rcond=None)
+        return float(np.std(range_ - np.c_[np.ones_like(x), x] @ fit[0]))
+
+    delay = min(np.arange(0.0, 0.2, 0.002), key=misfit)
+    assert delay == pytest.approx(drive.delay, abs=0.015)
 
 
 def test_the_steady_speeds_take_the_cars_speeds(scene):

@@ -117,11 +117,12 @@ test('a turn swept from 13 poses reads what Python reads', () => {
     data.qpos.set(qpos);
     mj.mj_forward(model, data);
   };
+  const instant = { ...LIDAR, latency: 0 }; // so the scan is the turn just swept
   pose(fixtures.sweep.poses[0]);
-  let state = startLidar(mj, LIDAR, scene, data);
+  let state = startLidar(mj, instant, scene, data);
   for (const qpos of fixtures.sweep.poses.slice(1)) {
     pose(qpos);
-    state = sweepLidar(LIDAR, scene, data, state, model.opt.timestep);
+    state = sweepLidar(instant, scene, data, state, model.opt.timestep);
   }
   assert.ok(maxDiff(state.scan, fixtures.sweep.scan) < 1e-12);
   assert.equal(state.head, fixtures.sweep.head);

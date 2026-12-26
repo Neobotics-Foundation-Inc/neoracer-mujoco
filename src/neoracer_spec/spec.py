@@ -367,6 +367,25 @@ class Lidar:
     range_dark: Sourced[float]
     """The least range it reaches on a target of 10% reflectivity."""
     accuracy: Sourced[float]
+    latency: Sourced[float]
+    """How long a complete turn takes to reach the car's program after the
+    turn ends: the driver's and the computer's share of the scan's delay."""
+    wall_drive: Sourced[WallDrive]
+
+
+@dataclass(frozen=True)
+class WallDrive:
+    """A drive from rest straight at a flat wall, which times the scan: the
+    front beam's range follows the encoder's distance driven delay late."""
+
+    speed: float
+    """The commanded speed (m/s)."""
+    seconds: float
+    """How long the speed is commanded, after which the car stops (s)."""
+    distance: float
+    """The wall's distance ahead of the LiDAR's center at the start (m)."""
+    delay: float
+    """The shift (s) that best fits range = start - scale * driven."""
 
 
 @dataclass(frozen=True)

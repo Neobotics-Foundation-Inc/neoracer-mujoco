@@ -43,6 +43,7 @@ from .spec import (
     SteeringServo,
     Suspension,
     Visuals,
+    WallDrive,
     Wheel,
     rewound,
 )
@@ -139,6 +140,18 @@ DRIVE_FIT = Source(
     "model fit",
     "fitted in the MuJoCo model, assets/neoracer.xml, to the speed steps;"
     " validation/test_spec.py holds the model to them",
+)
+WALL_DRIVE = Source(
+    "wall drive",
+    "one NeoRacer (firmware NEORACER_V1.2-20260714) driving at 0.3 m/s for 3 s"
+    " straight at a flat wall 2.654 m ahead (tape), 2026-12-24: the front beam's"
+    " range, as racecar_core's get_samples() gives it, against the encoder's"
+    " distance driven, both logged at 60 Hz",
+)
+LIDAR_FIT = Source(
+    "model fit",
+    "fitted in the MuJoCo model, assets/neoracer.xml, to the wall drive, timed"
+    " the same way; validation/test_spec.py holds the model to it",
 )
 
 _COM_HEIGHT = 0.0189
@@ -459,6 +472,23 @@ NEORACER = Spec(
         range_bright=documented(25.0, DOCS_LIDAR),
         range_dark=documented(15.0, DOCS_LIDAR),
         accuracy=documented(0.02, DOCS_LIDAR),
+        latency=calibrated(
+            0.05,
+            LIDAR_FIT,
+            "the wall drive: how late the front beam's range follows the"
+            " encoder's distance driven",
+            note="with no latency the model's range follows 0.024 s late, the"
+            " car's 0.080 s: the model's own delay is only the turn's. Any"
+            " latency from 0.04 to 0.06 s puts the model within the drive's"
+            " 0.015 s, since the scan only changes once a turn",
+        ),
+        wall_drive=measured(
+            WallDrive(speed=0.3, seconds=3.0, distance=2.654, delay=0.080),
+            WALL_DRIVE,
+            note="the distance driven is the encoder's speed integrated. The"
+            " scan changes once a turn and the log every 1/60 s, so the delay"
+            " is good to about 0.015 s",
+        ),
     ),
     camera=Camera(
         position=measured((0.1692, 0.0, 0.06265), CAD),

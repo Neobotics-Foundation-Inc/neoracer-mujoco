@@ -40,6 +40,7 @@ SHARED: Mapping[str, ModuleType] = MappingProxyType(
         "WHEEL_GEOMS": names,
         "NO_RETURN": sensors,
         "SLOT_EPS": lidar,
+        "AGE_EPS": lidar,
         "FIELD_EPS": contract,
         "WINDOW_EPS": encoder,
         "SPEED_LOOP_POSITIVE": derive,

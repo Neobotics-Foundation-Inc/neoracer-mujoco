@@ -6,6 +6,7 @@ sweep() reads only the pose in the data, so each slot's reading shows the
 pose the car had when the head passed it.
 """
 
+import copy
 import math
 import os
 
@@ -19,6 +20,8 @@ from neoracer_spec.derive import derive
 from neoracer_spec.neoracer import NEORACER
 
 LIDAR = derive(NEORACER).lidar
+INSTANT = copy.replace(LIDAR, latency=0.0)
+"""The LiDAR with no latency: it reports each turn as the turn ends."""
 
 
 @pytest.fixture(scope="module")
@@ -78,19 +81,24 @@ def test_it_sees_a_wall_up_to_its_range():
 
 
 def test_a_turn_completes_at_its_scan_rate(corridor):
-    """The step divides a turn, so a turn completes every 1 / scan_rate s."""
+    """The step divides a turn, so a turn completes every 1 / scan_rate s,
+    and the LiDAR reports it its latency later."""
     model, car = corridor.model, corridor.car
     dt = model.opt.timestep
     steps = round(1 / (LIDAR.scan_rate * dt))  # a turn
-    data = sim.settle(model)
-    state = lidar.start(LIDAR, model, data, car)
-    completed = []
-    for i in range(1, 3 * steps + 1):
-        last = state.scan
-        state = lidar.sweep(LIDAR, model, data, car, state, dt)
-        if state.scan is not last:
-            completed.append(i)
-    assert completed == [steps, 2 * steps, 3 * steps]
+    for latency in (0.0, LIDAR.latency):
+        params = copy.replace(LIDAR, latency=latency)
+        lag = round(latency / dt)
+        data = sim.settle(model)
+        state = lidar.start(params, model, data, car)
+        completed = []
+        for i in range(1, 3 * steps + lag + 1):
+            last = state.scan
+            state = lidar.sweep(params, model, data, car, state, dt)
+            if state.scan is not last:
+                completed.append(i)
+        with case(latency):
+            assert completed == [steps + lag, 2 * steps + lag, 3 * steps + lag]
 
 
 def test_each_slot_reads_the_pose_of_the_step_that_passed_it(corridor):
@@ -100,15 +108,15 @@ def test_each_slot_reads_the_pose_of_the_step_that_passed_it(corridor):
     model, car = corridor.model, corridor.car
     data = sim.settle(model)
     dt = model.opt.timestep
-    half_turn = round(1 / (LIDAR.scan_rate * dt)) // 2  # steps
-    state = before = lidar.start(LIDAR, model, data, car)
+    half_turn = round(1 / (INSTANT.scan_rate * dt)) // 2  # steps
+    state = before = lidar.start(INSTANT, model, data, car)
     for _ in range(half_turn):
-        state = lidar.sweep(LIDAR, model, data, car, state, dt)
+        state = lidar.sweep(INSTANT, model, data, car, state, dt)
     _shift(corridor, data, 0.2)
-    after = lidar.start(LIDAR, model, data, car)
+    after = lidar.start(INSTANT, model, data, car)
     for _ in range(half_turn):
-        state = lidar.sweep(LIDAR, model, data, car, state, dt)
-    half = LIDAR.slots // 2
+        state = lidar.sweep(INSTANT, model, data, car, state, dt)
+    half = INSTANT.slots // 2
     assert not np.array_equal(before.scan, after.scan)
     np.testing.assert_array_equal(state.scan[:half], before.scan[:half])
     np.testing.assert_array_equal(state.scan[half:], after.scan[half:])
@@ -120,14 +128,14 @@ def test_a_turn_measures_every_slot_whatever_the_step(corridor):
     model, car = corridor.model, corridor.car
     for hz in (360, 500, 1000, 60):
         data = sim.settle(model)
-        state = lidar.start(LIDAR, model, data, car)
+        state = lidar.start(INSTANT, model, data, car)
         _shift(corridor, data, -0.2)
         first = state.scan
-        for _ in range(math.ceil(hz / LIDAR.scan_rate)):
-            state = lidar.sweep(LIDAR, model, data, car, state, 1 / hz)
+        for _ in range(math.ceil(hz / INSTANT.scan_rate)):
+            state = lidar.sweep(INSTANT, model, data, car, state, 1 / hz)
         assert state.scan is not first, f"{hz} Hz"
         np.testing.assert_array_equal(
-            state.scan, lidar.start(LIDAR, model, data, car).scan, err_msg=f"{hz} Hz"
+            state.scan, lidar.start(INSTANT, model, data, car).scan, err_msg=f"{hz} Hz"
         )
 
 
